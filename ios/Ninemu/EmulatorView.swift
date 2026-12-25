@@ -155,7 +155,7 @@ struct EmulatorView: View {
             return
         }
         // GB実機は約59.73fps。120Hz画面では表示側が補間なしで提示する。
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 59.73,
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / max(core.fps, 1),
                                      repeats: true) { _ in
             Task { @MainActor in
                 syncButtons()
@@ -194,6 +194,9 @@ struct EmulatorView: View {
             core.setAnalogStick(player: 0,
                                 x: Float(snapshot.leftStick.x),
                                 y: Float(snapshot.leftStick.y))
+            core.setRightAnalogStick(player: 0,
+                                     x: Float(snapshot.rightStick.x),
+                                     y: Float(snapshot.rightStick.y))
         }
     }
 
