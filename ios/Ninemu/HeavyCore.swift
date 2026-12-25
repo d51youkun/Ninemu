@@ -20,7 +20,7 @@ import Foundation
 ///   void  ninemu_heavy_shake(void* core, int direction, float strength_g);
 ///   void  ninemu_heavy_pointer(void* core, float x, float y, int pressed);
 ///   void  ninemu_heavy_destroy(void* core);
-final class HeavyCore: EmulatorCore {
+final class HeavyCore: NSObject, EmulatorCore, Identifiable {
     enum Kind {
         case azahar   // 3DS
         case dolphin  // GC / Wii (iCube)
@@ -29,7 +29,7 @@ final class HeavyCore: EmulatorCore {
         var frameworkName: String {
             switch self {
             case .azahar: return "AzaharCore"
-            case .dolphin: return "DolphinCore"
+            case .dolphin: return "DolphinBridge"
             case .cemu: return "CemuCore"
             }
         }
@@ -139,6 +139,12 @@ final class HeavyCore: EmulatorCore {
         }
     }
 
+    /// Dolphinブリッジ用: CAMetalLayerを渡して起動する。
+    var metalLayer: UnsafeMutableRawPointer?
+    var layerWidth: Float = 0
+    var layerHeight: Float = 0
+    var layerScale: Float = 2
+
     func loadGame(at url: URL) throws {
         guard isBundled, let fw = frameworkBinaryURL else {
             throw HeavyError.frameworkMissing(kind.frameworkName)
@@ -149,7 +155,9 @@ final class HeavyCore: EmulatorCore {
         handle = h
         typealias CreateFn = @convention(c) (Int32) -> UnsafeMutableRawPointer?
         typealias LoadFn = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>,
-                                           UnsafePointer<CChar>, Int32) -> Int32
+                                           UnsafePointer<CChar>, Int32,
+                                           UnsafeMutableRawPointer?,
+                                           Float, Float, Float) -> Int32
         guard let createSym = dlsym(h, "ninemu_heavy_create"),
               let loadSym = dlsym(h, "ninemu_heavy_load") else {
             throw HeavyError.executionEntryMissing(coreName)
@@ -175,14 +183,52 @@ final class HeavyCore: EmulatorCore {
         // JIT判定は実プローブ（JITProbe）で接続する。無ければインタプリタ系へ落とす想定。
         let jit: Int32 = JITProbe.probe() ? 1 : 0
         let rc = url.path.withCString { rom in
-            saveDir.path.withCString { save in load(core, rom, save, jit) }
+            saveDir.path.withCString { save in
+                load(core, rom, save, jit, metalLayer,
+                     layerWidth, layerHeight, layerScale)
+            }
         }
-        guard rc == 0 else { throw HeavyError.loadFailed("rc=\(rc)") }
+        if rc != 0 {
+            var detail = "rc=\(rc)"
+            if let sym = dlsym(h, "ninemu_heavy_last_error") {
+                typealias ErrFn = @convention(c) (UnsafeMutableRawPointer?)
+                    -> UnsafePointer<CChar>?
+                if let cstr = unsafeBitCast(sym, to: ErrFn.self)(core) {
+                    detail = String(cString: cstr)
+                }
+            }
+            throw HeavyError.loadFailed(detail)
+        }
     }
 
     func start() {}
-    func pause() {}
-    func resume() {}
+    func pause() { setPaused(true) }
+    func resume() { setPaused(false) }
+    private func setPaused(_ paused: Bool) {
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_pause") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
+        unsafeBitCast(sym, to: Fn.self)(core, paused ? 1 : 0)
+    }
+    var isRunningNative: Bool {
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_is_running") else { return false }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?) -> Int32
+        return unsafeBitCast(sym, to: Fn.self)(core) != 0
+    }
+    func setLayerSize(width: Float, height: Float) {
+        layerWidth = width; layerHeight = height
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_set_layer_size") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Float, Float) -> Void
+        unsafeBitCast(sym, to: Fn.self)(core, width, height)
+    }
+    func setRightStick(player: Int, x: Float, y: Float) {
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_set_stick2") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32, Float, Float) -> Void
+        unsafeBitCast(sym, to: Fn.self)(core, Int32(player), x, y)
+    }
     func stop() {
         if let h = handle, let core = nativeCore,
            let sym = dlsym(h, "ninemu_heavy_destroy") {
@@ -245,13 +291,14 @@ final class HeavyCore: EmulatorCore {
     func applyShake(_ event: ShakeEvent) {
         guard let h = handle, let core = nativeCore,
               let sym = dlsym(h, "ninemu_heavy_shake") else { return }
-        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32, Float) -> Void
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32, Float, Int32) -> Void
         let dir: Int32 = switch event.direction {
         case .vertical: 0
         case .horizontal: 1
         case .thrust: 2
         }
-        unsafeBitCast(sym, to: Fn.self)(core, dir, Float(event.strength))
+        unsafeBitCast(sym, to: Fn.self)(core, dir, Float(event.strength),
+                                        event.isActive() ? 1 : 0)
     }
 
     private func forwardButton(_ button: EmuButton, player: Int, pressed: Bool) {
