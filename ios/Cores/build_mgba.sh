@@ -6,6 +6,7 @@
 set -euo pipefail
 
 OUTPUT="${1:?usage: build_mgba.sh <output framework path>}"
+case "$OUTPUT" in /*) ;; *) OUTPUT="$PWD/$OUTPUT" ;; esac
 PIN="0756cfb071bf1031b60777cfa02efa360a015c32"
 WORK="${TMPDIR:-/tmp}/ninemu-mgba-$PIN"
 BUILD="$WORK/build-ios"
