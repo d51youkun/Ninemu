@@ -7,6 +7,7 @@ on:
     tags: ["v*"]
     paths:
       - "ios/**"
+      - "tools/**"
       - ".github/workflows/build.yml"
 
 concurrency:
@@ -22,6 +23,13 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Headless core test (Gambatte + self-made test ROM)
+        run: |
+          set -euo pipefail
+          bash ios/Cores/build_gambatte.sh host /tmp/gambatte_host.dylib
+          python3 tools/make_test_rom.py /tmp/ninemu-test.gb
+          cc -O2 -o /tmp/libretro_harness tools/libretro_harness.c
+          /tmp/libretro_harness /tmp/gambatte_host.dylib /tmp/ninemu-test.gb
       - name: Build unsigned IPA
         run: |
           set -o pipefail
@@ -40,6 +48,11 @@ jobs:
           unzip -q Ninemu.ipa -d verify
           APP="verify/Payload/Ninemu.app"
           test -x "$APP/Ninemu"
+          test -f "$APP/Frameworks/GambatteCore.framework/GambatteCore"
+          test -f "$APP/Frameworks/GambatteCore.framework/Info.plist"
+          file "$APP/Frameworks/GambatteCore.framework/GambatteCore"
+          nm -gU "$APP/Frameworks/GambatteCore.framework/GambatteCore" | grep -q " _retro_run$"
+          otool -D "$APP/Frameworks/GambatteCore.framework/GambatteCore"
           test -f "$APP/AppIcon1024.png"
           plutil -p "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -x 'com.d51youkun.ninemu'
