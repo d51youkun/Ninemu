@@ -83,6 +83,22 @@ if "NinemuSharedRAMStub.cpp" not in s:
 print("sharedram stub applied")
 PYEOF2
 
+# Ninemu自前ブリッジ (HeavyCore C ABI) を毎回注入（キャッシュ再利用でも冪等）
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cp "$SCRIPT_DIR/../CemuBridge/NinemuCemuBridge.mm" "$SRC/platform/ipados/Bridge/NinemuCemuBridge.mm"
+python3 - "$SRC" <<'PYEOF3'
+import pathlib, sys
+src = pathlib.Path(sys.argv[1])
+cm = src / "platform/ipados/CMakeLists.txt"
+s = cm.read_text()
+if "NinemuCemuBridge.mm" not in s:
+    assert "    Bridge/CemuBridge.mm\n" in s
+    s = s.replace("    Bridge/CemuBridge.mm\n",
+                  "    Bridge/CemuBridge.mm\n    Bridge/NinemuCemuBridge.mm\n", 1)
+    cm.write_text(s)
+print("ninemu cemu bridge injected")
+PYEOF3
+
 LOG="/tmp/ninemu-cemu-build.log"
 if true; then
   if ! cmake -S "$SRC" -B "$BUILD" -G Xcode \
@@ -151,4 +167,6 @@ PLIST
 echo "framework: $OUTPUT"
 file "$OUTPUT/CemuCore"
 ls -l "$OUTPUT/CemuCore"
-nm -gU "$OUTPUT/CemuCore" | grep -m1 "CemuBridge" || true
+nm -gU "$OUTPUT/CemuCore" > /tmp/cemu-symbols.txt
+grep -q " _ninemu_heavy_load$" /tmp/cemu-symbols.txt && echo "ninemu_heavy_load symbol OK"
+grep -q " _ninemu_heavy_set_gamepad_layer$" /tmp/cemu-symbols.txt && echo "gamepad layer symbol OK"
