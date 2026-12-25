@@ -10,8 +10,8 @@ OUTPUT="${1:?output framework path}"
 case "$OUTPUT" in /*) ;; *) OUTPUT="$PWD/$OUTPUT" ;; esac
 
 VERSION="2127.1.1"
-SRC="${TMPDIR:-/tmp}/ninemu-azahar-src-$VERSION"
-BUILD="${TMPDIR:-/tmp}/ninemu-azahar-build-$VERSION"
+SRC="$HOME/.cache/ninemu/ninemu-azahar-src-$VERSION"
+BUILD="$HOME/.cache/ninemu/ninemu-azahar-build-$VERSION"
 
 if [ ! -d "$SRC/.git" ]; then
   rm -rf "$SRC"
