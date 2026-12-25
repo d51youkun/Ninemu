@@ -14,7 +14,7 @@ ZIP="PVlibDolphin.xcframework.zip"
 URL="https://github.com/Provenance-Emu/iCube/releases/download/${TAG}/${ZIP}"
 SHA256="887ef4ee4d97507b1039e24d070be01f25ced31148d8d56d2e08d48f0fdf15a1"
 
-WORK="${TMPDIR:-/tmp}/ninemu-dolphin-$TAG"
+WORK="$HOME/.cache/ninemu/ninemu-dolphin-$TAG"
 mkdir -p "$WORK"
 if [ ! -f "$WORK/$ZIP" ]; then
   curl -fL --retry 3 -o "$WORK/$ZIP" "$URL"
