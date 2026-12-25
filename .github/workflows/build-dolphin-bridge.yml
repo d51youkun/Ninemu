@@ -1,0 +1,45 @@
+name: Build DolphinBridge framework
+
+# GC/Wii実行ブリッジ単独ビルド検証（本体CIより速く回す）。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/DolphinBridge/**"
+      - "ios/Cores/build_dolphin_bridge.sh"
+      - "ios/Cores/build_dolphin.sh"
+      - ".github/workflows/build-dolphin-bridge.yml"
+
+concurrency:
+  group: ninemu-dolphin-bridge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bridge:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache iCube headers and DolphinCore
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ninemu
+          key: ninemu-dolphin-bridge-${{ hashFiles('ios/Cores/build_dolphin.sh', 'ios/Cores/build_dolphin_bridge.sh') }}
+      - name: Build DolphinCore and DolphinBridge
+        run: |
+          set -o pipefail
+          bash ios/Cores/build_dolphin.sh /tmp/DolphinCore.framework
+          if ! bash ios/Cores/build_dolphin_bridge.sh \
+                /tmp/DolphinBridge.framework /tmp/DolphinCore.framework \
+                /tmp/Sys 2>&1 | tee /tmp/bridge.log; then
+            echo "::error title=bridge build failed::$(grep -m1 'error:' /tmp/bridge.log | sed 's/%/%25/g')"
+            tail -n 60 /tmp/bridge.log
+            exit 1
+          fi
+          nm -gU /tmp/DolphinBridge.framework/DolphinBridge | grep ninemu_heavy
+          otool -L /tmp/DolphinBridge.framework/DolphinBridge
+          du -sh /tmp/Sys
+          ls /tmp/Sys
+          test -f /tmp/Sys/Profiles/Wiimote/Touchscreen.ini
+          test -f /tmp/Sys/Profiles/GCPad/Touchscreen.ini
