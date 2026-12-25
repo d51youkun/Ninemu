@@ -18,42 +18,33 @@ struct HeavyEmulatorView: View {
     @State private var paused = false
     @State private var started = false
     @State private var touchButtons: Set<EmuButton> = []
+    @State private var layout: HeavyCore.GamePadLayout = .tvAndGamePad
+    private var isWiiU: Bool { game.console == .wiiU }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 12) {
                 header
-                GeometryReader { geo in
-                    MetalLayerView(core: core)
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    // ポインター=タッチ (画面相対0...1)
-                                    let x = Float(value.location.x /
-                                                  max(geo.size.width, 1))
-                                    let y = Float(value.location.y /
-                                                  max(geo.size.height, 1))
-                                    core.setTouch(x: x, y: y, pressed: true)
-                                    core.setButton(.a, player: 0, pressed: true)
-                                }
-                                .onEnded { _ in
-                                    core.setTouch(x: 0.5, y: 0.5, pressed: false)
-                                    core.setButton(.a, player: 0, pressed: false)
-                                }
-                        )
-                        .onAppear {
-                            core.layerWidth = Float(geo.size.width * 2)
-                            core.layerHeight = Float(geo.size.height * 2)
-                            core.layerScale = 2
-                            startIfReady()
-                        }
-                        .onChange(of: geo.size) { _, size in
-                            core.setLayerSize(width: Float(size.width * 2),
-                                              height: Float(size.height * 2))
-                        }
+                if isWiiU {
+                    wiiUScreens
+                } else {
+                    GeometryReader { geo in
+                        MetalLayerView(core: core)
+                            .gesture(touchGesture(size: geo.size))
+                            .onAppear {
+                                core.layerWidth = Float(geo.size.width * 2)
+                                core.layerHeight = Float(geo.size.height * 2)
+                                core.layerScale = 2
+                                startIfReady()
+                            }
+                            .onChange(of: geo.size) { _, size in
+                                core.setLayerSize(width: Float(size.width * 2),
+                                                  height: Float(size.height * 2))
+                            }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let message {
                     Text(message)
                         .font(.footnote)
@@ -78,6 +69,10 @@ struct HeavyEmulatorView: View {
             Text(core.coreName)
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.6))
+            if isWiiU {
+                Button(layoutLabel) { cycleLayout() }
+                    .foregroundStyle(.white)
+            }
             Button(paused ? "再開" : "一時停止") {
                 paused.toggle()
                 if paused { core.pause() } else { core.resume() }
@@ -86,6 +81,83 @@ struct HeavyEmulatorView: View {
         }
     }
 
+    private var layoutLabel: String {
+        switch layout {
+        case .tvAndGamePad: return "TV+GamePad"
+        case .tvOnly: return "TVのみ"
+        case .gamePadOnly: return "GamePadのみ"
+        case .swapped: return "入れ替え"
+        case .pictureInPicture: return "PiP"
+        }
+    }
+    private func cycleLayout() {
+        let all = HeavyCore.GamePadLayout.allCases
+        let i = all.firstIndex(of: layout) ?? 0
+        layout = all[(i + 1) % all.count]
+        core.gamePadLayout = layout
+    }
+    /// Wii U 2画面: TV大+GamePad小が既定。タッチはGamePad画面のみ。
+    private var wiiUScreens: some View {
+        GeometryReader { geo in
+            let tvH = layout == .gamePadOnly ? 0
+                : (layout == .tvOnly ? geo.size.height : geo.size.height * 0.68)
+            let padH = layout == .tvOnly ? 0 : geo.size.height - tvH - 8
+            VStack(spacing: 8) {
+                if layout != .gamePadOnly {
+                    screenView(gamePad: layout == .swapped)
+                        .frame(height: max(tvH, 0))
+                }
+                if layout != .tvOnly {
+                    screenView(gamePad: layout != .swapped)
+                        .frame(height: max(padH, 0))
+                }
+            }
+            .onAppear {
+                core.layerWidth = Float(geo.size.width * 2)
+                core.layerHeight = Float(max(tvH, 1) * 2)
+                core.layerScale = 2
+                core.gamePadWidth = 854
+                core.gamePadHeight = 480
+                startIfReady()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    private func screenView(gamePad: Bool) -> some View {
+        GeometryReader { geo in
+            MetalLayerView(core: core, gamePad: gamePad)
+                .gesture(gamePad ? gamePadTouchGesture(size: geo.size)
+                                 : touchGesture(size: geo.size))
+                .overlay(alignment: .topLeading) {
+                    Text(gamePad ? "GamePad" : "TV")
+                        .font(.caption2).foregroundStyle(.white.opacity(0.7))
+                        .padding(6)
+                }
+        }
+    }
+    private func gamePadTouchGesture(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let x = Float(value.location.x / max(size.width, 1))
+                let y = Float(value.location.y / max(size.height, 1))
+                core.setTouch(x: min(max(x, 0), 1), y: min(max(y, 0), 1),
+                              pressed: true)
+            }
+            .onEnded { _ in core.setTouch(x: 0.5, y: 0.5, pressed: false) }
+    }
+    private func touchGesture(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let x = Float(value.location.x / max(size.width, 1))
+                let y = Float(value.location.y / max(size.height, 1))
+                core.setTouch(x: x, y: y, pressed: true)
+                if !isWiiU { core.setButton(.a, player: 0, pressed: true) }
+            }
+            .onEnded { _ in
+                core.setTouch(x: 0.5, y: 0.5, pressed: false)
+                if !isWiiU { core.setButton(.a, player: 0, pressed: false) }
+            }
+    }
     private var touchControls: some View {
         HStack(alignment: .bottom, spacing: 24) {
             VStack(spacing: 6) {
@@ -135,19 +207,34 @@ struct HeavyEmulatorView: View {
     }
 
     private func startIfReady() {
-        guard !started, core.metalLayer != nil else { return }
-        started = true
-        do {
-            try core.loadGame(at: game.url)
-            core.start()
-            message = "起動中…（実機確認中）"
-        } catch {
-            message = error.localizedDescription
+        guard !started else { return }
+        guard core.metalLayer != nil else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                startIfReady()
+            }
             return
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0,
-                                     repeats: true) { _ in
-            Task { @MainActor in syncButtons() }
+        started = true
+        message = "読み込み中…"
+        let core = core, url = game.url
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try core.loadGame(at: url)
+                DispatchQueue.main.async {
+                    core.start()
+                    message = isWiiU
+                        ? "起動中…（Wii U実機確認中・JIT推奨）"
+                        : "起動中…（実機確認中）"
+                    timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0,
+                                                 repeats: true) { _ in
+                        Task { @MainActor in syncButtons() }
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    message = error.localizedDescription
+                }
+            }
         }
     }
 
@@ -190,6 +277,7 @@ struct HeavyEmulatorView: View {
 /// CAMetalLayerをbacking layerに持つUIView。生成時にcoreへ渡す。
 struct MetalLayerView: UIViewRepresentable {
     let core: HeavyCore
+    var gamePad: Bool = false
 
     final class LayerView: UIView {
         override class var layerClass: AnyClass { CAMetalLayer.self }
@@ -202,14 +290,22 @@ struct MetalLayerView: UIViewRepresentable {
             metal.device = MTLCreateSystemDefaultDevice()
             metal.pixelFormat = .bgra8Unorm
             metal.framebufferOnly = true
-            core.metalLayer = Unmanaged.passUnretained(metal).toOpaque()
+            if gamePad {
+                core.gamePadLayer = Unmanaged.passUnretained(metal).toOpaque()
+            } else {
+                core.metalLayer = Unmanaged.passUnretained(metal).toOpaque()
+            }
         }
         return view
     }
 
     func updateUIView(_ uiView: LayerView, context: Context) {
         if let metal = uiView.layer as? CAMetalLayer {
-            core.metalLayer = Unmanaged.passUnretained(metal).toOpaque()
+            if gamePad {
+                core.gamePadLayer = Unmanaged.passUnretained(metal).toOpaque()
+            } else {
+                core.metalLayer = Unmanaged.passUnretained(metal).toOpaque()
+            }
             let scale = uiView.window?.screen.scale ?? 2
             let size = uiView.bounds.size
             if size.width > 0 {
