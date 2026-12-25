@@ -59,6 +59,8 @@ jobs:
             file "$APP/Frameworks/$fw.framework/$fw"
             nm -gU "$APP/Frameworks/$fw.framework/$fw" | grep -q " _retro_run$"
           done
+          test -f "$APP/Frameworks/DolphinCore.framework/DolphinCore"
+          file "$APP/Frameworks/DolphinCore.framework/DolphinCore"
           du -sh "$APP" Ninemu.ipa
           test -f "$APP/AppIcon1024.png"
           plutil -p "$APP/Info.plist"
