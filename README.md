@@ -16,7 +16,7 @@
 
 ## 状態
 
-0.8.0。UI・ホームメニュー・取り込み・JIT状態判定・キーマッピング、Joy-Con L/R の実入力接続（個別認識・押下表示）、Wiiリモコン「振る」（ZR押下、連続/1回・強さ・持続・方向設定、入力テスト画面）、N64コントローラー割り当て（分割単体プロファイル含む）に加え、**エミュレーションコアとして GB/GBC（Gambatte）、FC（FCEUmm）、SFC（bsnes）、GBA（mGBA）、N64（Mupen64Plus-Next）、DS（melonDS）、3DS（Azahar）、VB（Beetle VB）を libretro framework 同梱で接続**しました（GB/GBC以外はCIビルド確認待ち、実機未確認）。映像（Metal表示）・音声・入力（Joy-Con＋タッチ）・バッテリーセーブ（.srm/.rtc）・ステートセーブ・倍速・チート適用に対応します。CIでは自作テストROMをヘッドレス実行して映像・音声・ステートを検証しています。他の機種のコアは準備中です。Wii U は後段フェーズで、コア候補（77U / Cemu系）を調査・統合準備中です（対応済みではありません）。段階計画は [docs/architecture.md](docs/architecture.md)、コア候補は [docs/cores.md](docs/cores.md) を参照してください。
+0.8.1。UI・ホームメニュー・取り込み・JIT状態判定・キーマッピング、Joy-Con L/R の実入力接続（個別認識・押下表示）、Wiiリモコン「振る」（ZR押下、連続/1回・強さ・持続・方向設定、入力テスト画面）、N64コントローラー割り当て（分割単体プロファイル含む）に加え、**エミュレーションコアとして GB/GBC（Gambatte）、FC（FCEUmm）、SFC（bsnes）、GBA（mGBA）、N64（Mupen64Plus-Next）、DS（melonDS）、3DS（Azahar）、VB（Beetle VB）を libretro framework 同梱で接続**しました（GB/GBC以外はCIビルド確認待ち、実機未確認）。映像（Metal表示）・音声・入力（Joy-Con＋タッチ）・バッテリーセーブ（.srm/.rtc）・ステートセーブ・倍速・チート適用に対応します。CIでは自作テストROMをヘッドレス実行して映像・音声・ステートを検証しています。他の機種のコアは準備中です。Wii U は後段フェーズで、コア候補（77U / Cemu系）を調査・統合準備中です（対応済みではありません）。段階計画は [docs/architecture.md](docs/architecture.md)、コア候補は [docs/cores.md](docs/cores.md) を参照してください。
 
 ## ビルド
 
