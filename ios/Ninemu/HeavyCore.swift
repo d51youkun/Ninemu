@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import Foundation
+
+/// 重い機種（3DS=Azahar / GC・Wii=iCube(Dolphin) / Wii U=77U(Cemu)）の
+/// 共通アダプタ層。
+///
+/// コア本体は各上流を framework として同梱し、dlopen で読み込む。
+/// 実行エントリは Ninemu 独自の薄い C ABI（下記シンボル）で受け渡す想定で、
+/// 上流コア側にこの ABI を実装するブリッジを足して初めて「対応済み」になる。
+/// framework が同梱されていても ABI シンボルが無ければ未対応として扱い、
+/// UI に「準備中」と出す（ビルド同梱と実機で動くことは別物）。
+///
+///   void* ninemu_heavy_create(int console_id);
+///   int   ninemu_heavy_load(void* core, const char* rom_path,
+///                           const char* save_dir, int jit_available);
+///   void  ninemu_heavy_run_frame(void* core);
+///   void  ninemu_heavy_set_button(void* core, int player, int button, int pressed);
+///   void  ninemu_heavy_set_stick(void* core, int player, float x, float y);
+///   void  ninemu_heavy_set_touch(void* core, float x, float y, int pressed);
+///   void  ninemu_heavy_shake(void* core, int direction, float strength_g);
+///   void  ninemu_heavy_pointer(void* core, float x, float y, int pressed);
+///   void  ninemu_heavy_destroy(void* core);
+final class HeavyCore: EmulatorCore {
+    enum Kind {
+        case azahar   // 3DS
+        case dolphin  // GC / Wii (iCube)
+        case cemu     // Wii U (77U、AGPLスクリプト除外)
+
+        var frameworkName: String {
+            switch self {
+            case .azahar: return "AzaharCore"
+            case .dolphin: return "DolphinCore"
+            case .cemu: return "CemuCore"
+            }
+        }
+        var coreName: String {
+            switch self {
+            case .azahar: return "Azahar"
+            case .dolphin: return "Dolphin (iCube)"
+            case .cemu: return "Cemu (77U)"
+            }
+        }
+        var licenseName: String {
+            switch self {
+            case .azahar: return "GPL-3.0"
+            case .dolphin: return "GPL-2.0-or-later"
+            case .cemu: return "MPL-2.0"
+            }
+        }
+        /// セーブ配置先の相対パス（Documents/Saves/<console>/ 配下）。
+        /// 形式は docs/cores.md / docs/save-import.md 参照。
+        var saveLayoutNote: String {
+            switch self {
+            case .azahar: return "sdmc/NANDツリー（タイトルID配下savedata）をフォルダ単位で配置"
+            case .dolphin: return "GC=.gci/.raw、Wii=NANDツリー/.bin を配置"
+            case .cemu: return "mlc01/usr/save/<タイトルID>/ をフォルダ単位で配置"
+            }
+        }
+    }
+
+    let console: Console
+    let kind: Kind
+    var coreName: String { kind.coreName }
+    var coreVersion: String { "同梱framework参照" }
+    var licenseName: String { kind.licenseName }
+    var usesJITWhenAvailable: Bool { true }
+    var supportedSpeeds: [Double] { [1, 2] }
+    var supportsRewind: Bool { false }
+    private(set) var saveDataURL: URL?
+
+    // 入力状態（コア未接続でも保持し、接続時にそのまま渡す）
+    private var buttons: [Int: Set<EmuButton>] = [:]
+    private var sticks: [Int: (Float, Float)] = [:]
+    private var touch: (Float, Float, Bool) = (0.5, 0.5, false)
+    /// Wiiポインター（タッチ既定）。座標は画面相対 0...1。
+    private(set) var pointer: (Float, Float, Bool) = (0.5, 0.5, false)
+    /// Wii U GamePad画面レイアウト。TV大+GamePad小が既定。
+    enum GamePadLayout: String, CaseIterable {
+        case tvAndGamePad, tvOnly, gamePadOnly, swapped, pictureInPicture
+    }
+    var gamePadLayout: GamePadLayout = .tvAndGamePad
+    private var speed: Double = 1
+    private var internalScale: Int = 2
+
+    private var handle: UnsafeMutableRawPointer?
+    private var nativeCore: UnsafeMutableRawPointer?
+
+    init(console: Console, kind: Kind) {
+        self.console = console
+        self.kind = kind
+    }
+
+    static func make(console: Console) -> HeavyCore? {
+        switch console {
+        case .nintendo3DS: return HeavyCore(console: console, kind: .azahar)
+        case .gameCube, .wii: return HeavyCore(console: console, kind: .dolphin)
+        case .wiiU: return HeavyCore(console: console, kind: .cemu)
+        default: return nil
+        }
+    }
+
+    private var frameworkBinaryURL: URL? {
+        Bundle.main.privateFrameworksURL?
+            .appendingPathComponent("\(kind.frameworkName).framework/\(kind.frameworkName)")
+    }
+
+    /// framework が同梱されているか（ビルド同梱の確認用）。
+    var isBundled: Bool {
+        guard let url = frameworkBinaryURL else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// 実行ABIシンボルまで揃っているか。これが true のときだけ対応済み扱い。
+    var hasExecutionEntry: Bool {
+        guard isBundled, let url = frameworkBinaryURL,
+              let h = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else { return false }
+        defer { dlclose(h) }
+        return dlsym(h, "ninemu_heavy_create") != nil
+            && dlsym(h, "ninemu_heavy_load") != nil
+    }
+
+    enum HeavyError: LocalizedError {
+        case frameworkMissing(String)
+        case executionEntryMissing(String)
+        case loadFailed(String)
+        var errorDescription: String? {
+            switch self {
+            case .frameworkMissing(let n):
+                return "コアframeworkが同梱されていません: \(n)"
+            case .executionEntryMissing(let n):
+                return "\(n) は同梱ビルド段階で、実行ブリッジ未接続のためまだ起動できません"
+            case .loadFailed(let m):
+                return "ゲームの読み込みに失敗しました: \(m)"
+            }
+        }
+    }
+
+    func loadGame(at url: URL) throws {
+        guard isBundled, let fw = frameworkBinaryURL else {
+            throw HeavyError.frameworkMissing(kind.frameworkName)
+        }
+        guard let h = dlopen(fw.path, RTLD_NOW | RTLD_LOCAL) else {
+            throw HeavyError.loadFailed(String(cString: dlerror()))
+        }
+        handle = h
+        typealias CreateFn = @convention(c) (Int32) -> UnsafeMutableRawPointer?
+        typealias LoadFn = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>,
+                                           UnsafePointer<CChar>, Int32) -> Int32
+        guard let createSym = dlsym(h, "ninemu_heavy_create"),
+              let loadSym = dlsym(h, "ninemu_heavy_load") else {
+            throw HeavyError.executionEntryMissing(coreName)
+        }
+        let create = unsafeBitCast(createSym, to: CreateFn.self)
+        let load = unsafeBitCast(loadSym, to: LoadFn.self)
+        let consoleID: Int32 = switch console {
+        case .nintendo3DS: 0
+        case .gameCube: 1
+        case .wii: 2
+        case .wiiU: 3
+        default: -1
+        }
+        guard let core = create(consoleID) else {
+            throw HeavyError.loadFailed("コア生成に失敗")
+        }
+        nativeCore = core
+        // セーブ配置先（インポートしたセーブはここへ置かれる）
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let saveDir = docs.appendingPathComponent("Saves/\(console.folderName)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
+        saveDataURL = saveDir
+        // JIT判定は実プローブ（JITProbe）で接続する。無ければインタプリタ系へ落とす想定。
+        let jit: Int32 = JITProbe.probe() ? 1 : 0
+        let rc = url.path.withCString { rom in
+            saveDir.path.withCString { save in load(core, rom, save, jit) }
+        }
+        guard rc == 0 else { throw HeavyError.loadFailed("rc=\(rc)") }
+    }
+
+    func start() {}
+    func pause() {}
+    func resume() {}
+    func stop() {
+        if let h = handle, let core = nativeCore,
+           let sym = dlsym(h, "ninemu_heavy_destroy") {
+            typealias DestroyFn = @convention(c) (UnsafeMutableRawPointer?) -> Void
+            unsafeBitCast(sym, to: DestroyFn.self)(core)
+        }
+        nativeCore = nil
+        if let h = handle { dlclose(h) }
+        handle = nil
+    }
+    func reset() {}
+    func setSpeed(multiplier: Double) { speed = multiplier }
+    func saveState(to url: URL) throws {
+        throw HeavyError.executionEntryMissing(coreName)
+    }
+    func loadState(from url: URL) throws {
+        throw HeavyError.executionEntryMissing(coreName)
+    }
+    func applyCheats(_ cheats: [CheatCode]) {}
+    func rewind(seconds: Double) {}
+    func screenshotPNG() -> Data? { nil }
+    func setInternalResolution(scale: Int) { internalScale = scale }
+    func swapDisc(to url: URL) throws {
+        throw HeavyError.executionEntryMissing(coreName)
+    }
+    func setGraphics(scale: Double, textureFilter: String,
+                     anisotropic: Int, msaa: Int, adaptive: Bool) {
+        internalScale = max(1, Int(scale.rounded()))
+    }
+    func setDisplay(refresh120: Bool, unlockFrameRate: Bool,
+                    frameInterpolation: Bool) {}
+
+    func setButton(_ button: EmuButton, player: Int, pressed: Bool) {
+        if pressed { buttons[player, default: []].insert(button) }
+        else { buttons[player]?.remove(button) }
+        forwardButton(button, player: player, pressed: pressed)
+    }
+    func setAnalogStick(player: Int, x: Float, y: Float) {
+        sticks[player] = (x, y)
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_set_stick") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32, Float, Float) -> Void
+        unsafeBitCast(sym, to: Fn.self)(core, Int32(player), x, y)
+    }
+    /// 3DS/Wii U GamePadのタッチ。Wiiではポインターとしても使う（タッチ既定）。
+    func setTouch(x: Float, y: Float, pressed: Bool) {
+        touch = (x, y, pressed)
+        pointer = (x, y, pressed)
+        guard let h = handle, let core = nativeCore else { return }
+        if let sym = dlsym(h, "ninemu_heavy_set_touch") {
+            typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Float, Float, Int32) -> Void
+            unsafeBitCast(sym, to: Fn.self)(core, x, y, pressed ? 1 : 0)
+        }
+        if console == .wii, let sym = dlsym(h, "ninemu_heavy_pointer") {
+            typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Float, Float, Int32) -> Void
+            unsafeBitCast(sym, to: Fn.self)(core, x, y, pressed ? 1 : 0)
+        }
+    }
+    /// Wiiリモコン振る動作（Joy-Con ZR既定）。ControllerInputのShakeEventを受ける。
+    func applyShake(_ event: ShakeEvent) {
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_shake") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32, Float) -> Void
+        let dir: Int32 = switch event.direction {
+        case .vertical: 0
+        case .horizontal: 1
+        case .thrust: 2
+        }
+        unsafeBitCast(sym, to: Fn.self)(core, dir, Float(event.strength))
+    }
+
+    private func forwardButton(_ button: EmuButton, player: Int, pressed: Bool) {
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_set_button") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, Int32) -> Void
+        let index = EmuButton.allCases.firstIndex(of: button) ?? 0
+        unsafeBitCast(sym, to: Fn.self)(core, Int32(player), Int32(index), pressed ? 1 : 0)
+    }
+}
