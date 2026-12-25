@@ -75,6 +75,14 @@ jobs:
           test -f "$APP/Sys/Profiles/Wiimote/Touchscreen.ini"
           test -f "$APP/Sys/Profiles/GCPad/Touchscreen.ini"
           du -sh "$APP/Sys"
+          test -f "$APP/Frameworks/CemuCore.framework/CemuCore"
+          file "$APP/Frameworks/CemuCore.framework/CemuCore"
+          nm -gU "$APP/Frameworks/CemuCore.framework/CemuCore" > /tmp/cemu-symbols.txt
+          grep -q " _ninemu_heavy_load$" /tmp/cemu-symbols.txt
+          grep -q " _ninemu_heavy_set_gamepad_layer$" /tmp/cemu-symbols.txt
+          if find "$APP" -name 'universal.js' -o -name 'legacy.js' | grep -q .; then
+            echo "::error::AGPL StikJIT script found in IPA"; exit 1
+          fi
           du -sh "$APP" Ninemu.ipa
           test -f "$APP/AppIcon1024.png"
           plutil -p "$APP/Info.plist"
@@ -96,7 +104,7 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           NOTES="Ninemu ${TAG}
 
-          ファミコンからWiiまでを1つのアプリで動かすエミュレータ。
+          ファミコンからWii Uまでを1つのアプリで動かすエミュレータ。Wii UはiOS 26以降のみ（77U Cemuコア、JIT推奨）。
           IPAは未署名（インストール時に署名）。実機未確認です。"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" Ninemu.ipa --repo "$GITHUB_REPOSITORY" --clobber
