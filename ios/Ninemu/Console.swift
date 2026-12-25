@@ -64,7 +64,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gameBoyAdvance: return ["gba", "agb", "bin"]
         case .nintendo64: return ["n64", "z64", "v64", "ndd"]
         case .nintendoDS: return ["nds", "dsi", "srl"]
-        case .nintendo3DS: return ["3ds", "cci", "cxi", "app", "3dsx", "cia"]
+        case .nintendo3DS: return ["3ds", "cci", "cxi", "app", "3dsx", "zcci", "zcxi", "z3dsx"] // CIAはインストール形式で直接起動不可
         case .gameCube: return ["iso", "gcm", "gcz", "ciso", "rvz", "wbfs", "wia", "dol", "elf", "chd", "nkit"]
         case .wii: return ["iso", "wbfs", "rvz", "wia", "wad", "ciso", "chd", "nkit", "gcz"]
         case .wiiU: return ["wud", "wux", "rpx", "wua"]
