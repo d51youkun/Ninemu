@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// 対応機種。ファミコンから Wii まで。
+/// 対応機種。ファミコンから Wii U まで（Wii U は後段フェーズ、未対応）。
 /// 将来の機種追加はここに case を足すだけで済むよう、機種固有情報は
 /// すべてこのレジストリに集約する（コア実装は EmulatorCore 側）。
 enum Console: String, CaseIterable, Identifiable, Codable {
@@ -15,6 +15,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     case nintendo3DS
     case gameCube
     case wii
+    case wiiU
     case virtualBoy
 
     var id: String { rawValue }
@@ -31,6 +32,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .nintendo3DS: return "ニンテンドー3DS"
         case .gameCube: return "ゲームキューブ"
         case .wii: return "Wii"
+        case .wiiU: return "Wii U（後段・準備中）"
         case .virtualBoy: return "バーチャルボーイ"
         }
     }
@@ -47,6 +49,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .nintendo3DS: return "3DS"
         case .gameCube: return "GC"
         case .wii: return "Wii"
+        case .wiiU: return "Wii U"
         case .virtualBoy: return "VB"
         }
     }
@@ -64,6 +67,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .nintendo3DS: return ["3ds", "cci", "cxi", "app"]
         case .gameCube: return ["iso", "gcm", "gcz", "ciso", "rvz", "wbfs", "wia", "dol", "elf"]
         case .wii: return ["iso", "wbfs", "rvz", "wia", "wad", "ciso"]
+        case .wiiU: return ["wud", "wux", "rpx", "wua"]
         case .virtualBoy: return ["vb", "vboy"]
         }
     }
@@ -83,6 +87,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
             return ["raw", "gci", "gcs", "sav"]
         case .wii:
             return ["bin", "sav"]
+        case .wiiU:
+            return ["sav", "bin"]
         }
     }
 
@@ -102,7 +108,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
             return .notNeeded
         case .nintendo64, .nintendo3DS:
             return .recommended
-        case .gameCube, .wii:
+        case .gameCube, .wii, .wiiU:
             return .stronglyRecommended
         }
     }
