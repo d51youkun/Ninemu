@@ -16,6 +16,7 @@ FRAMEWORK="${3:?framework name}"
 DYLIB="${4:?dylib name}"
 LICENSE_FILE="${5:?license file}"
 OUTPUT="${6:?output framework path}"
+case "$OUTPUT" in /*) ;; *) OUTPUT="$PWD/$OUTPUT" ;; esac
 shift 6
 
 WORK="${TMPDIR:-/tmp}/ninemu-core-$FRAMEWORK-$PIN"
