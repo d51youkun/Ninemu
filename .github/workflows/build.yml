@@ -44,6 +44,7 @@ jobs:
       - name: Verify IPA contents
         run: |
           set -euo pipefail
+          trap 'echo "::error::verify failed: $BASH_COMMAND"' ERR
           rm -rf verify && mkdir verify
           unzip -q Ninemu.ipa -d verify
           APP="verify/Payload/Ninemu.app"
