@@ -238,7 +238,7 @@ struct SettingsView: View {
                         Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                             .foregroundStyle(.secondary)
                     }
-                    Text("ファミコンからWii Uまでを1つのアプリで動かすエミュレータです（Wii Uは後段フェーズで準備中）。ROMやセーブデータは自分で用意したファイルを取り込んで使います。")
+                    Text("ファミコンからWii Uまでを1つのアプリで動かすエミュレータです（Wii UはiOS 26以降のみ・JIT推奨・実機未確認）。ROMやセーブデータは自分で用意したファイルを取り込んで使います。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
