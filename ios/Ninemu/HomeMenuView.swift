@@ -312,6 +312,7 @@ struct LaunchView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
     @State private var playingCore: LibretroCore?
+    @State private var playingHeavyCore: HeavyCore?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -331,6 +332,9 @@ struct LaunchView: View {
                 if let core = CoreRegistry.makeCore(for: game.console)
                     as? LibretroCore {
                     playingCore = core
+                } else if let heavy = CoreRegistry.makeCore(for: game.console)
+                    as? HeavyCore {
+                    playingHeavyCore = heavy
                 } else {
                     message = "\(game.console.displayName) のコアは準備中です。ゲームはライブラリに登録済みで、コアが入ったらそのまま起動できます。"
                 }
@@ -358,6 +362,9 @@ struct LaunchView: View {
         .presentationDetents([.medium, .large])
         .fullScreenCover(item: $playingCore) { core in
             EmulatorView(game: game, core: core)
+        }
+        .fullScreenCover(item: $playingHeavyCore) { core in
+            HeavyEmulatorView(game: game, core: core)
         }
     }
 }
