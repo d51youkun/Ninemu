@@ -204,7 +204,8 @@ struct SettingsView: View {
     @AppStorage("speedAudio") private var speedAudioRaw = "mute"
     @AppStorage("videoFilter") private var filterRaw = "none"
     @AppStorage("dualLayout") private var layoutRaw = "vertical"
-    @AppStorage("internalResolution") private var resolutionRaw = 1
+    // 既定値は iPad Pro M5 512GB（RAM 12GB / 120Hz / Metal）基準。
+    @AppStorage("internalResolution") private var resolutionRaw = 2
     @AppStorage("autoFullscreen") private var autoFullscreen = true
     @AppStorage("respectSilent") private var respectSilent = true
     @AppStorage("upscale") private var upscaleRaw = 2
