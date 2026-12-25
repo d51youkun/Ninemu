@@ -78,7 +78,9 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
     enum GamePadLayout: String, CaseIterable {
         case tvAndGamePad, tvOnly, gamePadOnly, swapped, pictureInPicture
     }
-    var gamePadLayout: GamePadLayout = .tvAndGamePad
+    var gamePadLayout: GamePadLayout = .tvAndGamePad {
+        didSet { forwardLayout() }
+    }
     private var speed: Double = 1
     private var internalScale: Int = 2
 
@@ -141,11 +143,25 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
 
     /// Dolphinブリッジ用: CAMetalLayerを渡して起動する。
     var metalLayer: UnsafeMutableRawPointer?
+    /// Wii U GamePad (DRC) 用レイヤー。TVとは別CAMetalLayer。
+    var gamePadLayer: UnsafeMutableRawPointer?
+    var gamePadWidth: Float = 854
+    var gamePadHeight: Float = 480
     var layerWidth: Float = 0
     var layerHeight: Float = 0
     var layerScale: Float = 2
 
     func loadGame(at url: URL) throws {
+        if kind == .cemu {
+            if #available(iOS 26.0, *) {} else {
+                throw HeavyError.loadFailed("Wii UコアはiOS 26以降でのみ起動できます（77UがMetal 4前提）。他の機種はそのまま使えます。")
+            }
+            let ext = url.pathExtension.lowercased()
+            if !["wua", "wud", "wux", "rpx"].contains(ext),
+               !((try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false) {
+                throw HeavyError.loadFailed("Wii U形式ではありません（.wua / .wud / .wux / .rpx / 展開フォルダ）。")
+            }
+        }
         guard isBundled, let fw = frameworkBinaryURL else {
             throw HeavyError.frameworkMissing(kind.frameworkName)
         }
@@ -180,7 +196,17 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         let saveDir = docs.appendingPathComponent("Saves/\(console.folderName)", isDirectory: true)
         try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
         saveDataURL = saveDir
+        if kind == .cemu { prepareCemuSaveLayout(docs: docs, saveDir: saveDir) }
         // JIT判定は実プローブ（JITProbe）で接続する。無ければインタプリタ系へ落とす想定。
+        // GamePadレイヤーを先に接続（TVはload引数で渡す）
+        if kind == .cemu, let sym = dlsym(h, "ninemu_heavy_set_gamepad_layer") {
+            typealias Fn = @convention(c) (UnsafeMutableRawPointer?,
+                                           UnsafeMutableRawPointer?,
+                                           Float, Float) -> Void
+            unsafeBitCast(sym, to: Fn.self)(core, gamePadLayer,
+                                            gamePadWidth, gamePadHeight)
+            forwardLayout(handle: h, core: core)
+        }
         let jit: Int32 = JITProbe.probe() ? 1 : 0
         let rc = url.path.withCString { rom in
             saveDir.path.withCString { save in
@@ -201,6 +227,53 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         }
     }
 
+    /// Cemuセーブ配置: Documents/mlc01 -> Saves/wiiU/mlc01 シンボリックリンク。
+    /// 取り込んだCemu形式フォルダ (mlc01/usr/save/<titleID>/) がそのまま実体になる。
+    private func prepareCemuSaveLayout(docs: URL, saveDir: URL) {
+        let fm = FileManager.default
+        let target = saveDir.appendingPathComponent("mlc01", isDirectory: true)
+        try? fm.createDirectory(at: target.appendingPathComponent("usr/save"),
+                                withIntermediateDirectories: true)
+        let link = docs.appendingPathComponent("mlc01")
+        if (try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil,
+           !fm.fileExists(atPath: link.path) {
+            try? fm.createSymbolicLink(at: link, withDestinationURL: target)
+        }
+        // 自分で用意したkeys.txtがセーブ側にあればDocumentsへ配置 (.wud/.wux用)
+        let keysSrc = saveDir.appendingPathComponent("keys.txt")
+        let keysDst = docs.appendingPathComponent("keys.txt")
+        if fm.fileExists(atPath: keysSrc.path), !fm.fileExists(atPath: keysDst.path) {
+            try? fm.copyItem(at: keysSrc, to: keysDst)
+        }
+    }
+    private func forwardLayout(handle h: UnsafeMutableRawPointer? = nil,
+                               core c: UnsafeMutableRawPointer? = nil) {
+        guard let h = h ?? handle, let core = c ?? nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_set_layout") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
+        let idx = GamePadLayout.allCases.firstIndex(of: gamePadLayout) ?? 0
+        unsafeBitCast(sym, to: Fn.self)(core, Int32(idx))
+        // 入れ替え等でレイヤー割当が変わったら再接続する
+        if kind == .cemu, nativeCore != nil {
+            if let s2 = dlsym(h, "ninemu_heavy_set_tv_layer") {
+                typealias F2 = @convention(c) (UnsafeMutableRawPointer?,
+                                               UnsafeMutableRawPointer?,
+                                               Float, Float) -> Void
+                unsafeBitCast(s2, to: F2.self)(core, metalLayer,
+                                               layerWidth, layerHeight)
+            }
+            setGamePadLayerSize(width: gamePadWidth, height: gamePadHeight)
+        }
+    }
+    func setGamePadLayerSize(width: Float, height: Float) {
+        gamePadWidth = width; gamePadHeight = height
+        guard kind == .cemu, let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_set_gamepad_layer") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?,
+                                       UnsafeMutableRawPointer?,
+                                       Float, Float) -> Void
+        unsafeBitCast(sym, to: Fn.self)(core, gamePadLayer, width, height)
+    }
     func start() {}
     func pause() { setPaused(true) }
     func resume() { setPaused(false) }
