@@ -33,7 +33,7 @@ LOG="/tmp/ninemu-mgba-build.log"
   cmake --build "$BUILD" --target mgba_libretro -j"$(sysctl -n hw.ncpu)"
 } >"$LOG" 2>&1 || {
   echo "::error::mGBA build failed"
-  tail -n 80 "$LOG"
+  grep -m5 -i "error" "$LOG" | sed "s/^/::error::/" ; tail -n 30 "$LOG"
   exit 1
 }
 
