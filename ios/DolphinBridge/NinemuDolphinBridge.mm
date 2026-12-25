@@ -157,6 +157,7 @@ void ConfigureCPU(Bridge* b, bool jit_available) {
   bool txm_fallback = false;
   bool use_jit_core = false;
   if (jit_available) {
+#if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
     if (@available(iOS 26, *)) {
       // TXM有無はコア側判定に任せる。認可済み領域があれば再利用、
       // 無ければデバッガ接続中 (P_TRACED相当をSwift側jit判定で代用せず
@@ -172,7 +173,9 @@ void ConfigureCPU(Bridge* b, bool jit_available) {
         Common::SetJitType(Common::JitType::LuckNoTXM);
         txm_fallback = true;
       }
-    } else {
+    } else
+#endif
+    {
       Common::SetJitType(Common::JitType::Legacy);
       Common::AllocateExecutableMemoryRegion();
       use_jit_core = true;
