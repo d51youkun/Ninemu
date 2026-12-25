@@ -200,7 +200,9 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         Self.current = self
         api.setEnvironment(LibretroCallbacks.environment)
         var sysInfo = RetroSystemInfo()
-        api.getSystemInfo(&sysInfo)
+        withUnsafeMutablePointer(to: &sysInfo) {
+            api.getSystemInfo(UnsafeMutableRawPointer($0))
+        }
         if let v = sysInfo.libraryVersion {
             coreVersion = String(cString: v)
         }
@@ -216,13 +218,17 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
                 var info = RetroGameInfo(path: pathPtr,
                                          data: raw.baseAddress,
                                          size: romData!.count, meta: nil)
-                return api.loadGame(&info)
+                return withUnsafePointer(to: &info) {
+                    api.loadGame(UnsafeRawPointer($0))
+                }
             }
         }
         guard loaded else { throw CoreError.loadFailed }
 
         var av = RetroSystemAVInfo()
-        api.getSystemAVInfo(&av)
+        withUnsafeMutablePointer(to: &av) {
+            api.getSystemAVInfo(UnsafeMutableRawPointer($0))
+        }
         if av.timing.sampleRate > 0 { sampleRate = av.timing.sampleRate }
         if av.geometry.baseWidth > 0 {
             frameWidth = Int(av.geometry.baseWidth)
@@ -686,9 +692,9 @@ private struct LibretroAPI {
     typealias SetInputPoll = @convention(c) (RetroInputPollFn) -> Void
     typealias SetInputState = @convention(c) (RetroInputStateFn) -> Void
     typealias VoidFn = @convention(c) () -> Void
-    typealias GetSystemInfo = @convention(c) (UnsafeMutablePointer<RetroSystemInfo>) -> Void
-    typealias GetSystemAVInfo = @convention(c) (UnsafeMutablePointer<RetroSystemAVInfo>) -> Void
-    typealias LoadGame = @convention(c) (UnsafePointer<RetroGameInfo>) -> Bool
+    typealias GetSystemInfo = @convention(c) (UnsafeMutableRawPointer) -> Void
+    typealias GetSystemAVInfo = @convention(c) (UnsafeMutableRawPointer) -> Void
+    typealias LoadGame = @convention(c) (UnsafeRawPointer) -> Bool
     typealias SerializeSize = @convention(c) () -> Int
     typealias Serialize = @convention(c) (UnsafeMutableRawPointer, Int) -> Bool
     typealias Unserialize = @convention(c) (UnsafeRawPointer, Int) -> Bool
