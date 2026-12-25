@@ -53,6 +53,12 @@ jobs:
           file "$APP/Frameworks/GambatteCore.framework/GambatteCore"
           nm -gU "$APP/Frameworks/GambatteCore.framework/GambatteCore" | grep -q " _retro_run$"
           otool -D "$APP/Frameworks/GambatteCore.framework/GambatteCore"
+          for fw in FCEUmmCore BsnesCore BeetleVBCore; do
+            test -f "$APP/Frameworks/$fw.framework/$fw"
+            file "$APP/Frameworks/$fw.framework/$fw"
+            nm -gU "$APP/Frameworks/$fw.framework/$fw" | grep -q " _retro_run$"
+          done
+          du -sh "$APP" Ninemu.ipa
           test -f "$APP/AppIcon1024.png"
           plutil -p "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -x 'com.d51youkun.ninemu'
