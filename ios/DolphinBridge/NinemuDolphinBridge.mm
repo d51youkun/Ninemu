@@ -72,8 +72,9 @@ void ConfigureSysDirectory() {
   NSString* bundle = [[NSBundle mainBundle] bundlePath];
   NSString* sys = [bundle stringByAppendingPathComponent:@"Sys"];
   if ([[NSFileManager defaultManager] fileExistsAtPath:sys]) {
-    File::SetSysDirectory(std::string([sys UTF8String]) + "/");
-    NSLog(@"[NinemuDolphin] Sys=%@", sys);
+    // AppleではGetSysDirectory()がバンドル内Sysを指す (SetSysDirectoryはAndroid専用)
+    NSLog(@"[NinemuDolphin] Sys bundle=%@ core=%s", sys,
+          File::GetSysDirectory().c_str());
   } else {
     NSLog(@"[NinemuDolphin] Sys folder missing in bundle");
   }
