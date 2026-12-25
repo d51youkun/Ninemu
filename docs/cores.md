@@ -15,6 +15,8 @@
 | 3DS | azahar-emu/azahar（Citra後継）。iOS層は Folium / Bifold / Neroli 等のforkを参考に自前 | GPL-3.0 | 2026-12-24 | 任意（FastInterpでJITなしフルスピード公式発表。M5未実測） | ネイティブC++ライブラリ＋iOSパッチ層 |
 | GC/Wii | Provenance-Emu/iCube（Dolphin fork、Metal、iOS 17+） | GPLv2+（集約GPLv3互換） | 2026-12-25 | 不要で起動可（Cached Interpreter既定）。重いWiiはJIT必須級 | PVlibDolphin.xcframework 方式でコア埋め込み（pin更新運用） |
 | VB | libretro/beetle-vb-libretro | GPL-2.0 | 2026-12-03 | 不要 | libretroコア |
+| Wii U | 77emul/77U-BETA のCemuコア部分（対抗: MuffinEMU/Muffin-EMU）。詳細は docs/wiiu.md | MPL-2.0（同梱AGPLスクリプトは取り込まない） | 2026-11-23（MuffinEMU 2026-12-24） | 実質必須級（なしは低速インタプリタ） | PVlibCemu.xcframework方式で別framework同梱（後段フェーズ） |
+| Wii U | 77emul/77U-BETA 等 Cemu 系（後段・調査中） | MPL-2.0 | 未確認 | 未確認（要調査） | 後段フェーズで統合判断 |
 
 補足:
 - 本家 dolphin-emu/dolphin に iOS 公式ビルドは無い。iOS層・Metal・TXM対応は iCube 経由が前提。
@@ -33,6 +35,7 @@
 | 3DS | sdmc/NAND ディレクトリ構造（タイトルID配下 savedata） | フォルダ単位コピー |
 | GC | .gci（フォルダ方式、リージョン一致必須）/ .raw（カードイメージ） | Dolphin 形式 |
 | Wii | .bin（SD経由）/ NANDツリー | BootMii nand.bin 全体取り込みも可 |
+| Wii U | mlc01/usr/save/<タイトルID>/ フォルダ構造 | Cemu形式。wuaは鍵不要、wud/wuxは自分のkeys.txt必須（任意配置UIのみ） |
 
 ステートセーブは全機種ともコア・バージョン依存で互換を約束しない（自アプリ内形式として扱う）。
 
@@ -46,6 +49,6 @@ BIOS/key は同梱しない。GC IPL・Wii NAND/keys は任意（無くても起
 - 未確認: GPL-2.0 表記コア各々の「or-later」可否。本文精査のうえ、GPL-3.0 コアとの同一バイナリ可否を最終判断する。
 - StikJIT（MPL-2.0）同梱 JS の権利表示は組み込み時に実ファイルで確認する。
 
-## Wii U 参考メモ（今回対象外）
+## Wii U（後段フェーズ・調査中）
 
-77emul/77U-BETA・MeloCafe・EspressU・MuffinEMU はいずれも Cemu 系（MPL-2.0、Metal）。将来足す場合は同じ JIT 層に Cemu 系コアを接続する形で再評価する。今回のロードマップには入れない。
+対象範囲はファミコン〜Wii U。ただし Wii U は後段フェーズで、現時点では対応済みではない。コア候補は 77emul/77U-BETA を筆頭に、MeloCafe・EspressU・MuffinEMU 等の Cemu 系（MPL-2.0、Metal）。同じ JIT 層に Cemu 系コアを接続する形を想定し、ライセンス・iOS層・メモリ要件（iPad Pro M5 512GB は RAM 12GB）・JIT要否を調査してから統合判断する。
