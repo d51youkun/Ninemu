@@ -30,7 +30,7 @@ jobs:
             tail -n 80 /tmp/build.log
             exit 1
           fi
-          cp build/Ninemu.ipa Ninemu.ipa
+          cp ios/build/Ninemu.ipa Ninemu.ipa
           ls -l Ninemu.ipa
           shasum -a 256 Ninemu.ipa
       - name: Verify IPA contents
