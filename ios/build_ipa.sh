@@ -44,6 +44,8 @@ MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
   3d8052cfee21bf3987545edc684c37f150155d4f \
   BeetleVBCore mednafen_vb_libretro_ios.dylib COPYING \
   "$APP_DIR/Frameworks/BeetleVBCore.framework"
+# GBA（mGBA、CMakeビルド）
+bash Cores/build_mgba.sh "$APP_DIR/Frameworks/MgbaCore.framework"
 
 cp Info.plist "$APP_DIR/Info.plist"
 sips -z 120 120 icon.png --out "$APP_DIR/AppIcon60x60@2x.png" >/dev/null
