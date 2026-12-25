@@ -75,6 +75,7 @@ extension Console {
         case .nintendo3DS: return .mint
         case .gameCube: return .purple
         case .wii: return .blue
+        case .wiiU: return .cyan
         case .virtualBoy: return .red
         }
     }
