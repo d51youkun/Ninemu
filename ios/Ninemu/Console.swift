@@ -58,15 +58,15 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var romExtensions: [String] {
         switch self {
         case .famicom: return ["nes", "fds", "unf", "unif"]
-        case .superFamicom: return ["sfc", "smc", "fig", "swc"]
+        case .superFamicom: return ["sfc", "smc", "fig", "swc", "bs", "st"]
         case .gameBoy: return ["gb"]
         case .gameBoyColor: return ["gbc", "gb"]
-        case .gameBoyAdvance: return ["gba"]
+        case .gameBoyAdvance: return ["gba", "agb", "bin"]
         case .nintendo64: return ["n64", "z64", "v64", "ndd"]
-        case .nintendoDS: return ["nds", "dsi"]
-        case .nintendo3DS: return ["3ds", "cci", "cxi", "app"]
-        case .gameCube: return ["iso", "gcm", "gcz", "ciso", "rvz", "wbfs", "wia", "dol", "elf"]
-        case .wii: return ["iso", "wbfs", "rvz", "wia", "wad", "ciso"]
+        case .nintendoDS: return ["nds", "dsi", "srl"]
+        case .nintendo3DS: return ["3ds", "cci", "cxi", "app", "3dsx", "cia"]
+        case .gameCube: return ["iso", "gcm", "gcz", "ciso", "rvz", "wbfs", "wia", "dol", "elf", "chd", "nkit"]
+        case .wii: return ["iso", "wbfs", "rvz", "wia", "wad", "ciso", "chd", "nkit", "gcz"]
         case .wiiU: return ["wud", "wux", "rpx", "wua"]
         case .virtualBoy: return ["vb", "vboy"]
         }
@@ -126,8 +126,12 @@ enum Console: String, CaseIterable, Identifiable, Codable {
 
     static func console(forROMExtension ext: String) -> Console? {
         let e = ext.lowercased()
-        // 曖昧な拡張子（iso/bin等）は自動判定しない。機種を選んでから取り込む。
-        let ambiguous: Set<String> = ["iso", "bin", "sav", "app", "elf", "dol"]
+        // WBFS/WADはWii形式（GC一覧にもwbfsがあるため先に確定させる）
+        if e == "wbfs" || e == "wad" { return .wii }
+        if e == "gcm" || e == "gcz" { return .gameCube }
+        // 曖昧な拡張子（iso/rvz等はGC/Wii共通）は自動判定しない。
+        let ambiguous: Set<String> = ["iso", "bin", "sav", "app", "elf", "dol",
+                                      "rvz", "wia", "ciso", "chd", "nkit"]
         if ambiguous.contains(e) { return nil }
         return allCases.first { $0.romExtensions.contains(e) }
     }
