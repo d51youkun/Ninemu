@@ -16,7 +16,6 @@
 | GC/Wii | Provenance-Emu/iCube（Dolphin fork、Metal、iOS 17+） | GPLv2+（集約GPLv3互換） | 2026-12-25 | 不要で起動可（Cached Interpreter既定）。重いWiiはJIT必須級 | PVlibDolphin.xcframework 方式でコア埋め込み（pin更新運用） |
 | VB | libretro/beetle-vb-libretro | GPL-2.0 | 2026-12-03 | 不要 | libretroコア |
 | Wii U | 77emul/77U-BETA のCemuコア部分（対抗: MuffinEMU/Muffin-EMU）。詳細は docs/wiiu.md | MPL-2.0（同梱AGPLスクリプトは取り込まない） | 2026-11-23（MuffinEMU 2026-12-24） | 実質必須級（なしは低速インタプリタ） | PVlibCemu.xcframework方式で別framework同梱（後段フェーズ） |
-| Wii U | 77emul/77U-BETA 等 Cemu 系（後段・調査中） | MPL-2.0 | 未確認 | 未確認（要調査） | 後段フェーズで統合判断 |
 
 補足:
 - 本家 dolphin-emu/dolphin に iOS 公式ビルドは無い。iOS層・Metal・TXM対応は iCube 経由が前提。
@@ -52,3 +51,32 @@ BIOS/key は同梱しない。GC IPL・Wii NAND/keys は任意（無くても起
 ## Wii U（後段フェーズ・調査中）
 
 対象範囲はファミコン〜Wii U。ただし Wii U は後段フェーズで、現時点では対応済みではない。コア候補は 77emul/77U-BETA を筆頭に、MeloCafe・EspressU・MuffinEMU 等の Cemu 系（MPL-2.0、Metal）。同じ JIT 層に Cemu 系コアを接続する形を想定し、ライセンス・iOS層・メモリ要件（iPad Pro M5 512GB は RAM 12GB）・JIT要否を調査してから統合判断する。
+
+調査結果・候補比較・統合計画は docs/wiiu.md（2026-12-25）。第一候補は77U-BETAのCemuコア部分（AGPLスクリプト除外）、対抗MuffinEMU。JIT実質必須級、M5 12GBでもメモリ上限とJITが律速で実機未確認。
+
+## 最初のコア選定（0.3.0、2026-12-25）: Gambatte（GB/GBC）
+
+GB/GBC（gambatte-libretro）とGBA（mGBA）を実コードで比較し、**Gambatteを先に接続**した。
+
+| 観点 | gambatte-libretro | mGBA |
+|---|---|---|
+| ライセンス | GPL-2.0（COPYING・ソースヘッダで確認。「or later」表記なし＝GPL-2.0-onlyと読める） | MPL-2.0（ファイル単位コピーレフトで扱いやすい） |
+| iOS arm64ビルド | `Makefile.libretro` に `platform=ios-arm64` ターゲットが実在し、1コマンドでdylibが作れる | libretro版はCMake（`BUILD_LIBRETRO`）でiOS用ツールチェイン指定が必要。公式iOSポートは無く、依存（libpng等）の切り分けも要る |
+| サイズ | ソース約7MB、コア単体で完結 | ソース約97MB（Qt/SDL等含む） |
+| アダプタ再利用 | libretro API。同じアダプタをFC/SFC/VB/N64等へそのまま使える | libretro版なら同じく再利用可。ネイティブAPIはGBA専用 |
+| テスト容易性 | 自作テストROMが小さく書け、ヘッドレス検証しやすい | 同様に可能だが、まずビルド経路の確立が先 |
+
+判断: ライセンス面はmGBAが有利だが、最初の1本は「framework同梱＋dlopen＋libretroアダプタ」という土台そのものの確立が目的で、ビルドが確実なGambatteが適する。mGBAは次のGBA接続で扱う（CMake iOSビルドの検証から）。
+
+ライセンス上の扱い:
+- Gambatteは静的リンクせず、独立framework（`GambatteCore.framework`）として同梱しdlopenで読む。framework内にGPL-2.0全文（COPYING）を同梱。
+- コアのソースは上流 https://github.com/libretro/gambatte-libretro のpinコミット `5ab5012179b54dd2f8c142f324d3e714c98cecac` で特定できる（`ios/Cores/build_gambatte.sh`）。
+- GPL-2.0-onlyコアとGPL-3.0-or-later本体の同一アプリ配布可否は未確定の論点として残る（上記「未確認」参照）。framework分離はその緩和策であり、最終判断は本文精査後に行う。
+
+## 0.3.0で接続した範囲（Gambatte）
+
+- `ios/Ninemu/LibretroCore.swift`: libretro共通アダプタ。dlopen/dlsym、環境コールバック（ピクセル形式・システム/セーブディレクトリ・言語等）、映像RGB565/XRGB8888/0RGB1555→RGBA変換、音声（AVAudioEngine）、入力（RetroPad写像＋ビットマスク）、SRAM/RTC読み書き（.srm/.rtc）、ステート（serialize/unserialize）、チート（retro_cheat_set）、倍速（フレーム複数実行、倍速時は音声破棄）。
+- `ios/Ninemu/EmulatorView.swift`: Metalテクスチャ表示（ニアレスト）、Joy-Con実入力（キーマッピング適用）＋タッチボタン合算、一時停止・倍速・ステート・リセット。
+- 未接続（グレーアウト/理由明記）: 巻き戻し（ステート履歴方式で後段）、コアオプションUI（既定値で動作）、リンクプレイ、RetroAchievements、フレーム補間。
+- 制約: libretroコールバックがコンテキストを持たないため同時実行コアは1つまで。
+- 検証: CIでmacOS向けコアをビルドし、自作テストROM（`tools/make_test_rom.py`、任天堂素材なし）を `tools/libretro_harness.c` で300フレーム実行。160x144映像・音声サンプル・serializeサイズを assert する。実機（iPad）での起動・表示・入力・音声は未確認。
