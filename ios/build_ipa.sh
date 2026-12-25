@@ -38,7 +38,8 @@ MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
   https://github.com/libretro/bsnes.git \
   63ee22f7af8f5d1ada295c2c98fd7bf261fa62a7 \
   BsnesCore bsnes_libretro_ios.dylib LICENSE.txt \
-  "$APP_DIR/Frameworks/BsnesCore.framework"
+  "$APP_DIR/Frameworks/BsnesCore.framework" \
+  FLAGS=-Wno-invalid-specialization
 MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
   https://github.com/libretro/beetle-vb-libretro.git \
   3d8052cfee21bf3987545edc684c37f150155d4f \
