@@ -1,0 +1,40 @@
+name: Build CemuCore (77U) framework
+
+# Wii Uコア（77U-BETA、AGPLスクリプト除外）の単独ビルド検証。
+# vcpkg初回ビルドが長いため通常CIとは分離し、手動実行のみ。
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ninemu-cemu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cemu:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache 77U build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ninemu
+          key: ninemu-cemu-${{ hashFiles('ios/Cores/build_cemu.sh') }}
+      - name: Build CemuCore framework
+        run: |
+          set -o pipefail
+          if ! bash ios/Cores/build_cemu.sh /tmp/CemuCore.framework 2>&1 | tee /tmp/cemu.log; then
+            echo "::error title=cemu build failed::$(grep -m1 'error:' /tmp/cemu.log | sed 's/%/%25/g')"
+            echo "::error title=cemu tail::$(tail -n 5 /tmp/cemu.log | tr '\n' '|' | sed 's/%/%25/g')"
+            tail -n 80 /tmp/cemu.log
+            exit 1
+          fi
+          file /tmp/CemuCore.framework/CemuCore
+          ls -lh /tmp/CemuCore.framework/CemuCore
+          nm -gU /tmp/CemuCore.framework/CemuCore > /tmp/cemu-symbols.txt
+          grep -m3 CemuBridge /tmp/cemu-symbols.txt || true
+          # AGPLスクリプト混入チェック
+          if find /tmp/CemuCore.framework -name '*.js' | grep -q .; then
+            echo "::error::AGPL script in framework"
+            exit 1
+          fi
