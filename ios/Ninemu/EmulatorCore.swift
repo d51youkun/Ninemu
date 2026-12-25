@@ -54,6 +54,8 @@ protocol EmulatorCore: AnyObject {
     /// 入力。ボタンは機種非依存の抽象ボタンで渡す。
     func setButton(_ button: EmuButton, player: Int, pressed: Bool)
     func setAnalogStick(player: Int, x: Float, y: Float)
+    /// 右スティック（3DS Cスティック等）。未対応コアは既定で無視。
+    func setRightAnalogStick(player: Int, x: Float, y: Float)
     func setTouch(x: Float, y: Float, pressed: Bool)
 }
 
@@ -82,6 +84,7 @@ struct CoreCapabilities {
 
 extension EmulatorCore {
     var capabilities: CoreCapabilities { CoreCapabilities() }
+    func setRightAnalogStick(player: Int, x: Float, y: Float) {}
 }
 
 /// コア登録表。実装済みコアはここへ登録する。
