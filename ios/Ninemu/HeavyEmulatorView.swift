@@ -135,18 +135,18 @@ struct HeavyEmulatorView: View {
                 }
         }
     }
-    private func gamePadTouchGesture(size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 0)
+    private func gamePadTouchGesture(size: CGSize) -> AnyGesture<DragGesture.Value> {
+        AnyGesture(DragGesture(minimumDistance: 0)
             .onChanged { value in
                 let x = Float(value.location.x / max(size.width, 1))
                 let y = Float(value.location.y / max(size.height, 1))
                 core.setTouch(x: min(max(x, 0), 1), y: min(max(y, 0), 1),
                               pressed: true)
             }
-            .onEnded { _ in core.setTouch(x: 0.5, y: 0.5, pressed: false) }
+            .onEnded { _ in core.setTouch(x: 0.5, y: 0.5, pressed: false) })
     }
-    private func touchGesture(size: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 0)
+    private func touchGesture(size: CGSize) -> AnyGesture<DragGesture.Value> {
+        AnyGesture(DragGesture(minimumDistance: 0)
             .onChanged { value in
                 let x = Float(value.location.x / max(size.width, 1))
                 let y = Float(value.location.y / max(size.height, 1))
@@ -156,7 +156,7 @@ struct HeavyEmulatorView: View {
             .onEnded { _ in
                 core.setTouch(x: 0.5, y: 0.5, pressed: false)
                 if !isWiiU { core.setButton(.a, player: 0, pressed: false) }
-            }
+            })
     }
     private var touchControls: some View {
         HStack(alignment: .bottom, spacing: 24) {
