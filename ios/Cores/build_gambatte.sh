@@ -9,6 +9,7 @@ set -euo pipefail
 
 MODE="${1:?usage: build_gambatte.sh ios|host <output>}"
 OUTPUT="${2:?usage: build_gambatte.sh ios|host <output>}"
+case "$OUTPUT" in /*) ;; *) OUTPUT="$PWD/$OUTPUT" ;; esac
 PIN="5ab5012179b54dd2f8c142f324d3e714c98cecac"
 # ios/hostでオブジェクトファイルが混ざらないようモード別に分ける
 WORK="${TMPDIR:-/tmp}/ninemu-gambatte-$PIN-$MODE"
