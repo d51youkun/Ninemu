@@ -18,9 +18,8 @@ GitHub API・各リポ README/BUILD.md で裏取りした事実と、推測・�
 
 ## 採用判断
 
-**第一候補: 77U-BETA の Cemu コア部分（AGPLスクリプトを除く）**。理由: iOS 26 ターゲットで M5/iPadOS 27 世代に合い、TV+GamePad・グラフィックパック・Pretendo まで実装主張があり、BUILD.md が具体的（CMake＋vcpkg＋Xcode 26、idevice連携まで手順化）。
-**対抗: MuffinEMU**（更新が最も新しい）。統合着手時に両者のコア分離のしやすさ（アプリ層とコア層の境界）を実コードで比較して最終決定する。
-EspressU は 17.4+ 対応が強みだが、Ninemu は M5/iOS 26+ 前提なので優先度は下げる。ただし内蔵JIT・メモリ上限まわりの知見は参考にする。
+**確定: 77U-BETA の Cemu コア部分（AGPLスクリプトを除く）**（2026-12-25 洋平確定「Wiiuは77u」。他候補との比較で迷わない）。理由: iOS 26 ターゲットで M5/iPadOS 27 世代に合い、TV+GamePad・グラフィックパック・Pretendo まで実装主張があり、BUILD.md が具体的（CMake＋vcpkg＋Xcode 26、idevice連携まで手順化）。
+JITは77U同梱のAGPLスクリプトを使わず、Ninemu自前のJIT層（StikDebug連携／内蔵JIT／AppNext）で賄う方針を維持する。
 
 ### ライセンス（重要）
 
@@ -46,7 +45,7 @@ EspressU は 17.4+ 対応が強みだが、Ninemu は M5/iOS 26+ 前提なので
 
 ## 統合手順（後段フェーズ）
 
-1. 77U と MuffinEMU のコア境界・ビルド再現性を実コードで比較し採用を確定（AGPL 部分の切り分け含む）。
+1. 77U のコア境界・ビルド再現性を実コードで確認（AGPL 部分の切り分け含む）。
 2. コアを framework 化して CI でビルドが通る状態にする（ゲーム起動なしでよい）。
 3. EmulatorCore 登録＋GamePad レイアウト＋Joy-Con Proコン割り当て＋セーブ取込。
 4. JIT 層接続（TXM 認可・メモリ上限の実測）。
