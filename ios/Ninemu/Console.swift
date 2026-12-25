@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
-/// 対応機種。ファミコンから Wii U まで（Wii U は後段フェーズ、未対応）。
+/// 対応機種。ファミコンから Wii U まで（Wii U は iOS 26+ のみ、実機未確認）。
 /// 将来の機種追加はここに case を足すだけで済むよう、機種固有情報は
 /// すべてこのレジストリに集約する（コア実装は EmulatorCore 側）。
 enum Console: String, CaseIterable, Identifiable, Codable {
@@ -32,7 +32,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .nintendo3DS: return "ニンテンドー3DS"
         case .gameCube: return "ゲームキューブ"
         case .wii: return "Wii"
-        case .wiiU: return "Wii U（後段・準備中）"
+        case .wiiU: return "Wii U"
         case .virtualBoy: return "バーチャルボーイ"
         }
     }
