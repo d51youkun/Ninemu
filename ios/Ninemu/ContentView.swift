@@ -13,6 +13,8 @@ struct ContentView: View {
                 .tabItem { Label("JIT", systemImage: "bolt") }
             InputMappingView()
                 .tabItem { Label("操作", systemImage: "gamecontroller.fill") }
+            NavigationStack { InputTestView() }
+                .tabItem { Label("入力テスト", systemImage: "waveform.path.ecg") }
             SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape") }
         }
@@ -225,10 +227,10 @@ struct SettingsView: View {
                     HStack {
                         Text("バージョン")
                         Spacer()
-                        Text("0.1.0")
+                        Text("0.2.0")
                             .foregroundStyle(.secondary)
                     }
-                    Text("ファミコンからWiiまでを1つのアプリで動かすエミュレータです。ROMやセーブデータは自分で用意したファイルを取り込んで使います。")
+                    Text("ファミコンからWii Uまでを1つのアプリで動かすエミュレータです（Wii Uは後段フェーズで準備中）。ROMやセーブデータは自分で用意したファイルを取り込んで使います。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
