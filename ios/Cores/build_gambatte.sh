@@ -25,7 +25,7 @@ case "$MODE" in
     # Makefile.libretro の ios-arm64 ターゲット（-miphoneos-version-min=8.0
     # 指定だが、frameworkのMinimumOSVersionは17.0として扱う）
     make -f Makefile.libretro platform=ios-arm64 -j"$(sysctl -n hw.ncpu)" >/tmp/gambatte-ios-build.log 2>&1 || {
-      tail -n 60 /tmp/gambatte-ios-build.log; exit 1; }
+      grep -m5 "error:" /tmp/gambatte-ios-build.log | sed "s/^/::error::/"; exit 1; }
     rm -rf "$OUTPUT"
     mkdir -p "$OUTPUT"
     cp gambatte_libretro_ios.dylib "$OUTPUT/GambatteCore"
@@ -64,7 +64,7 @@ PLIST
     ;;
   host)
     make -f Makefile.libretro platform=osx arch=arm -j"$(sysctl -n hw.ncpu)" >/tmp/gambatte-host-build.log 2>&1 || {
-      tail -n 60 /tmp/gambatte-host-build.log; exit 1; }
+      grep -m5 "error:" /tmp/gambatte-host-build.log | sed "s/^/::error::/"; exit 1; }
     mkdir -p "$(dirname "$OUTPUT")"
     cp gambatte_libretro.dylib "$OUTPUT"
     echo "host core: $OUTPUT"
