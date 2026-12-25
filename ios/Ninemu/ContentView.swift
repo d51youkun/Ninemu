@@ -9,6 +9,8 @@ struct ContentView: View {
                 .tabItem { Label("ホーム", systemImage: "house") }
             ConsoleListView()
                 .tabItem { Label("機種", systemImage: "gamecontroller") }
+            LibraryView()
+                .tabItem { Label("ライブラリ", systemImage: "books.vertical") }
             JITView()
                 .tabItem { Label("JIT", systemImage: "bolt") }
             InputMappingView()
@@ -76,11 +78,9 @@ struct LibraryView: View {
                 .accessibilityLabel("ROMを取り込む")
             }
             .fileImporter(isPresented: $showingROMImporter,
-                          allowedContentTypes: [.data],
+                          allowedContentTypes: [.item],
                           allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
-                    urls.forEach { library.importROM(from: $0, console: nil) }
-                }
+                library.handleImportResult(result, console: nil, isSave: false)
             }
             .refreshable { library.reload() }
         }
@@ -92,8 +92,9 @@ struct LibraryView: View {
 struct ConsoleListView: View {
     @EnvironmentObject private var library: GameLibrary
     @EnvironmentObject private var jit: JITManager
-    @State private var importTarget: Console?
-    @State private var importKind: ImportKind = .rom
+    @State private var importerPresented = false
+    @State private var pendingConsole: Console?
+    @State private var pendingIsSave = false
 
     enum ImportKind { case rom, save }
 
@@ -120,12 +121,14 @@ struct ConsoleListView: View {
                     .foregroundStyle(.secondary)
                     HStack {
                         Button("ROMを取り込む") {
-                            importKind = .rom
-                            importTarget = console
+                            pendingConsole = console
+                            pendingIsSave = false
+                            importerPresented = true
                         }
                         Button("セーブを取り込む") {
-                            importKind = .save
-                            importTarget = console
+                            pendingConsole = console
+                            pendingIsSave = true
+                            importerPresented = true
                         }
                     }
                     .font(.caption)
@@ -134,21 +137,26 @@ struct ConsoleListView: View {
                 .padding(.vertical, 2)
             }
             .navigationTitle("機種")
-            .fileImporter(isPresented: Binding(
-                            get: { importTarget != nil },
-                            set: { if !$0 { importTarget = nil } }),
-                          allowedContentTypes: [.data],
+            .fileImporter(isPresented: $importerPresented,
+                          allowedContentTypes: [.item],
                           allowsMultipleSelection: true) { result in
-                guard let console = importTarget else { return }
-                if case .success(let urls) = result {
-                    for url in urls {
-                        switch importKind {
-                        case .rom: library.importROM(from: url, console: console)
-                        case .save: library.importSave(from: url, console: console)
+                library.handleImportResult(result, console: pendingConsole,
+                                           isSave: pendingIsSave)
+                pendingConsole = nil
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let message = library.lastMessage {
+                    HStack {
+                        Text(message).font(.footnote)
+                        Spacer()
+                        ShareLink(item: library.logURL) {
+                            Label("ログ共有", systemImage: "square.and.arrow.up")
+                                .font(.caption)
                         }
                     }
+                    .padding(10)
+                    .background(.thinMaterial)
                 }
-                importTarget = nil
             }
         }
     }
@@ -227,7 +235,7 @@ struct SettingsView: View {
                     HStack {
                         Text("バージョン")
                         Spacer()
-                        Text("0.2.0")
+                        Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                             .foregroundStyle(.secondary)
                     }
                     Text("ファミコンからWii Uまでを1つのアプリで動かすエミュレータです（Wii Uは後段フェーズで準備中）。ROMやセーブデータは自分で用意したファイルを取り込んで使います。")
