@@ -64,4 +64,5 @@ PLIST
 echo "framework: $OUTPUT"
 file "$OUTPUT/DolphinCore"
 ls -l "$OUTPUT/DolphinCore"
-nm -gU "$OUTPUT/DolphinCore" | grep -q "__ZN4Core8GetStateERNS_6SystemE" && echo "Core::GetState symbol OK"
+nm -gU "$OUTPUT/DolphinCore" > /tmp/dolphin-symbols.txt
+grep -q "__ZN4Core8GetStateERNS_6SystemE" /tmp/dolphin-symbols.txt && echo "Core::GetState symbol OK"
