@@ -88,17 +88,12 @@ extension EmulatorCore {
 /// 未実装機種は nil を返し、UI は「準備中」と表示する。
 enum CoreRegistry {
     static func makeCore(for console: Console) -> EmulatorCore? {
-        // 段階実装（docs/cores.md 参照）
-        //  1. GB/GBC（Gambatte、0.3.0で接続）→ GBA/FC/SFC（libretro系）
-        //  2. N64 / DS
-        //  3. GC/Wii（Dolphin / iCube）
-        //  4. 3DS（Azahar）/ Wii U（Cemu系、後段）
-        switch console {
-        case .gameBoy, .gameBoyColor:
-            return LibretroCore.gambatte(console: console)
-        default:
-            return nil
+        // libretro系（GB/GBC接続済み、他はframework同梱で有効化）。
+        // 3DS（Azahar）/ GC・Wii（iCube）/ Wii U（77U）は別アダプタで後段。
+        if let core = LibretroCore.make(console: console), core.isBundled {
+            return core
         }
+        return nil
     }
 
     static func isImplemented(_ console: Console) -> Bool {
