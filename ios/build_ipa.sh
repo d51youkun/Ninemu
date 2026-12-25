@@ -18,10 +18,16 @@ xcrun swiftc -O \
   -target arm64-apple-ios17.0 \
   -parse-as-library \
   -framework SwiftUI -framework UIKit -framework Foundation \
-  -framework GameController -framework Metal -framework AVFoundation \
+  -framework GameController -framework Metal -framework MetalKit \
+  -framework AVFoundation \
   -framework UniformTypeIdentifiers \
   Ninemu/*.swift \
   -o "$APP_DIR/$APP_NAME"
+
+# libretroコア（Gambatte: GB/GBC）をframeworkとして同梱する。
+# コアはdlopenで読み込むため本体とは静的リンクしない。
+mkdir -p "$APP_DIR/Frameworks"
+bash Cores/build_gambatte.sh ios "$APP_DIR/Frameworks/GambatteCore.framework"
 
 cp Info.plist "$APP_DIR/Info.plist"
 sips -z 120 120 icon.png --out "$APP_DIR/AppIcon60x60@2x.png" >/dev/null
