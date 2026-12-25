@@ -22,8 +22,12 @@ if [ ! -d "$SRC/.git" ]; then
     https://github.com/Provenance-Emu/iCube.git "$SRC"
   git -C "$SRC" checkout -q "$PIN"
   git -C "$SRC" sparse-checkout set Source/Core Externals/fmt Data/Sys
+  git -C "$SRC" submodule update -q --init --depth 1 Externals/fmt/fmt
 fi
 
+if [ ! -f "$SRC/Externals/fmt/fmt/include/fmt/format.h" ]; then
+  git -C "$SRC" submodule update -q --init --depth 1 Externals/fmt/fmt
+fi
 SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
 mkdir -p "$(dirname "$OUTPUT")"
 rm -rf "$OUTPUT" && mkdir -p "$OUTPUT"
@@ -33,7 +37,7 @@ if ! xcrun clang++ -std=c++23 -O2 -fobjc-arc \
       -target arm64-apple-ios17.0 -isysroot "$SDK_PATH" \
       -DIPHONEOS -DNDEBUG \
       -I"$SRC/Source/Core" \
-      -I"$SRC/Externals/fmt/include" \
+      -I"$SRC/Externals/fmt/fmt/include" \
       -F"$(dirname "$CORE_FW")" \
       -dynamiclib \
       -install_name "@rpath/DolphinBridge.framework/DolphinBridge" \
