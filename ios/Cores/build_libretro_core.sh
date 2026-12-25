@@ -46,7 +46,7 @@ LOG="/tmp/ninemu-$FRAMEWORK-build.log"
 if ! make -f "${MAKEFILE:-Makefile.libretro}" platform=ios-arm64 \
       -j"$(sysctl -n hw.ncpu)" "$@" >"$LOG" 2>&1; then
   echo "::error::$FRAMEWORK build failed"
-  grep -m5 "error:" "$LOG" | sed "s/^/::error::/" ; tail -n 30 "$LOG"
+  grep -m1 -B8 -A8 "error:" "$LOG" | sed "s/^/::error::/" ; tail -n 30 "$LOG"
   exit 1
 fi
 test -f "$DYLIB"
