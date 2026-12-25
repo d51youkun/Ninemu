@@ -62,8 +62,29 @@ PYEOF
   (cd "$SRC" && ./fetch-dependencies.sh)
 fi
 
+# SharedRAM appex除外で欠落する2シンボルの自前スタブ（毎回冪等に適用）。
+# TryMapがfalseを返すとMMU側は通常のAllocateMemoryへfallbackする。
+# 共有RAM最適化は使わない（メモリ上限対策は後段）。
+python3 - "$SRC" <<'PYEOF2'
+import pathlib, sys
+src = pathlib.Path(sys.argv[1])
+stub = src / "platform/ipados/Bridge/NinemuSharedRAMStub.cpp"
+stub.write_text(
+    "// Ninemu自前スタブ: SharedRAM appexなし構成用。\n"
+    "#include <cstddef>\n"
+    'extern "C" bool CemuSharedRAM_TryMap(void*, std::size_t) { return false; }\n'
+    'extern "C" void CemuSharedRAM_DidUnmap(void*) {}\n')
+cm = src / "platform/ipados/CMakeLists.txt"
+s = cm.read_text()
+if "NinemuSharedRAMStub.cpp" not in s:
+    s = s.replace("    Bridge/CemuBridge.mm\n",
+                  "    Bridge/CemuBridge.mm\n    Bridge/NinemuSharedRAMStub.cpp\n", 1)
+    cm.write_text(s)
+print("sharedram stub applied")
+PYEOF2
+
 LOG="/tmp/ninemu-cemu-build.log"
-if [ ! -d "$BUILD/Cemu.xcodeproj" ]; then
+if true; then
   if ! cmake -S "$SRC" -B "$BUILD" -G Xcode \
       -DCMAKE_SYSTEM_NAME=iOS \
       -DCMAKE_OSX_SYSROOT=iphoneos \
