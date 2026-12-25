@@ -112,6 +112,10 @@ final class HeavyCore: EmulatorCore {
 
     /// 実行ABIシンボルまで揃っているか。これが true のときだけ対応済み扱い。
     var hasExecutionEntry: Bool {
+        // CemuCoreはMinimumOSVersion 26.0。26未満でdlopenするとdyldが落ちるため呼ばない。
+        if kind == .cemu {
+            if #available(iOS 26.0, *) {} else { return false }
+        }
         guard isBundled, let url = frameworkBinaryURL,
               let h = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else { return false }
         defer { dlclose(h) }
