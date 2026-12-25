@@ -1,6 +1,6 @@
 # Ninemu 機種別到達表
 
-更新: 2026-12-26（0.9.0時点）。「CI成功」と「実機で動く」は別物。
+更新: 2026-12-26（0.10.0時点）。「CI成功」と「実機で動く」は別物。
 実機確認はすべて洋平のiPad Pro M5 512GB待ち。
 
 | 機種 | コア | 状態 | 備考 |
@@ -11,9 +11,9 @@
 | GBA | mGBA | ビルドのみ（CI成功 run 51794915209） | 0.5.0でCMake iOSビルド同梱。AUTODETECT時はセーブ128KiB返却に注意 |
 | N64 | Mupen64Plus-Next（libretro） | ビルドのみ（CI成功 run 51794915209） | 0.6.0で同梱。ParaLLEl系は無効化し、angrylion（ソフトウェア描画）+HLE RSP+cached_interpreterを既定コアオプションに設定。同梱zlibは新SDKで壊れるためシステムzlib使用。実機要確認 |
 | DS | melonDS（libretro版） | ビルドのみ（CI成功 run 51794915209） | 0.6.0で同梱。旧libretro版（melonDS 0.9.3ベース）。ソフトウェア描画既定、タッチはポインター転送対応済み。後継melonDS DS（JesseTG）への移行が次課題（FetchContentのSHA固定が必要） |
-| 3DS | Azahar（libretro版2127.1.1） | ビルドのみ（CI成功 run 51796327668、約15分） | 公式libretroフロントエンドをkeyblob OFFでソースビルドしframework同梱。ソフトウェア描画+FastInterp既定（HWレンダリング/Vulkan受け口は未実装）。復号済み形式のみ。実機未確認 |
+| 3DS | Azahar（libretro版2127.1.1） | 0.10.0公開済み（本体CI run 51840165401、タグCI run 51841278116、IPA 26,192,935バイト） | 実行ブリッジ接続: 公式オプション準拠でSoftware描画既定・CPU JIT無効（FastInterp経路）・2画面Default Top-Bottom・タッチ=ポインター転送・Cスティック=右スティック・need_fullpath/大容量ROMはパス渡し・復号済み形式のみ（CIA不可、失敗時理由表示）。HWレンダリング/Vulkan受け口は未実装。実機未確認 |
 | GC/Wii | iCube（Dolphin fork、pin 214704ea48） | 0.9.0公開済み（ブリッジCI run 51832831389、本体CI run 51835426283、タグCI run 51837832763、IPA 26,190,229バイト） | DolphinBridge.framework（iCube EmulationCoordinator/DolphinCoreServiceの最小ブート経路移植、GPL-2.0-or-later）をpin内部ヘッダでコンパイルしDolphinCoreへリンク成功。Data/Sysをバンドル内Sys/へ配置、CAMetalLayer提示、Cached Interpreter既定+NEON頂点ローダー、JIT認可時はJIT64（TXM未認可ではbrkを踏まずインタプリタfallback）、WBFSはBootParameters::GenerateFromFile経路、Joy-Con/振るZR/ポインター=タッチはTouchscreenデバイス（GC id0/Wii id4）+Touchscreen.iniプロファイル経由。実機未確認（起動・映像・音声・入力・速度）。次手: 本体IPA CI成功後に公開し実機確認、TXMハンドシェイクはStikDebug接続確実化が課題 |
-| Wii U | 77U-BETA（Cemuコア、AGPLスクリプト除外） | 未着手（ビルドスクリプト準備済み） | ios/Cores/build_cemu.shにAGPL切り分け（StikJIT削除・JIT appex/Swift UI除外・SHARED化）パッチ実装済み、CI未実行。vcpkg初回40〜90分見込みのため専用ジョブで回す。docs/wiiu.md参照 |
+| Wii U | 77U-BETA（Cemuコア、AGPLスクリプト除外） | ビルド検証中（CI run 51839496602失敗→修正済み再dispatch） | 初回CIはコンパイル完走しリンクで失敗: SharedRAM appex除外によりCemuSharedRAM_TryMap/DidUnmap欠落。自前スタブ（TryMap=false→通常AllocateMemoryへfallback）を追加し再検証。docs/wiiu.md参照 |
 | VB | Beetle VB（libretro） | ビルドのみ（CI成功 run 51794915209） | 0.4.0で同梱 |
 
 凡例: 動く（実機確認済み）/ ビルド+ヘッドレス検証 / ビルドのみ / 未着手+理由。
