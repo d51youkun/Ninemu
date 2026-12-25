@@ -28,7 +28,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ninemu
-          key: ninemu-cores-${{ hashFiles('ios/Cores/build_azahar.sh', 'ios/Cores/build_dolphin.sh', 'ios/Cores/build_cemu.sh') }}
+          key: ninemu-cores-${{ hashFiles('ios/Cores/build_azahar.sh', 'ios/Cores/build_dolphin.sh', 'ios/Cores/build_dolphin_bridge.sh', 'ios/Cores/build_cemu.sh') }}
       - name: Headless core test (Gambatte + self-made test ROM)
         run: |
           set -euo pipefail
@@ -68,6 +68,13 @@ jobs:
           done
           test -f "$APP/Frameworks/DolphinCore.framework/DolphinCore"
           file "$APP/Frameworks/DolphinCore.framework/DolphinCore"
+          test -f "$APP/Frameworks/DolphinBridge.framework/DolphinBridge"
+          file "$APP/Frameworks/DolphinBridge.framework/DolphinBridge"
+          nm -gU "$APP/Frameworks/DolphinBridge.framework/DolphinBridge" | grep -q " _ninemu_heavy_load$"
+          otool -L "$APP/Frameworks/DolphinBridge.framework/DolphinBridge"
+          test -f "$APP/Sys/Profiles/Wiimote/Touchscreen.ini"
+          test -f "$APP/Sys/Profiles/GCPad/Touchscreen.ini"
+          du -sh "$APP/Sys"
           du -sh "$APP" Ninemu.ipa
           test -f "$APP/AppIcon1024.png"
           plutil -p "$APP/Info.plist"
