@@ -1,6 +1,6 @@
 # Ninemu 機種別到達表
 
-更新: 2026-12-26（0.10.0時点）。「CI成功」と「実機で動く」は別物。
+更新: 2026-12-26（0.11.0時点）。「CI成功」と「実機で動く」は別物。
 実機確認はすべて洋平のiPad Pro M5 512GB待ち。
 
 | 機種 | コア | 状態 | 備考 |
@@ -13,7 +13,7 @@
 | DS | melonDS（libretro版） | ビルドのみ（CI成功 run 51794915209） | 0.6.0で同梱。旧libretro版（melonDS 0.9.3ベース）。ソフトウェア描画既定、タッチはポインター転送対応済み。後継melonDS DS（JesseTG）への移行が次課題（FetchContentのSHA固定が必要） |
 | 3DS | Azahar（libretro版2127.1.1） | 0.10.0公開済み（本体CI run 51840165401、タグCI run 51841278116、IPA 26,192,935バイト） | 実行ブリッジ接続: 公式オプション準拠でSoftware描画既定・CPU JIT無効（FastInterp経路）・2画面Default Top-Bottom・タッチ=ポインター転送・Cスティック=右スティック・need_fullpath/大容量ROMはパス渡し・復号済み形式のみ（CIA不可、失敗時理由表示）。HWレンダリング/Vulkan受け口は未実装。実機未確認 |
 | GC/Wii | iCube（Dolphin fork、pin 214704ea48） | 0.9.0公開済み（ブリッジCI run 51832831389、本体CI run 51835426283、タグCI run 51837832763、IPA 26,190,229バイト） | DolphinBridge.framework（iCube EmulationCoordinator/DolphinCoreServiceの最小ブート経路移植、GPL-2.0-or-later）をpin内部ヘッダでコンパイルしDolphinCoreへリンク成功。Data/Sysをバンドル内Sys/へ配置、CAMetalLayer提示、Cached Interpreter既定+NEON頂点ローダー、JIT認可時はJIT64（TXM未認可ではbrkを踏まずインタプリタfallback）、WBFSはBootParameters::GenerateFromFile経路、Joy-Con/振るZR/ポインター=タッチはTouchscreenデバイス（GC id0/Wii id4）+Touchscreen.iniプロファイル経由。実機未確認（起動・映像・音声・入力・速度）。次手: 本体IPA CI成功後に公開し実機確認、TXMハンドシェイクはStikDebug接続確実化が課題 |
-| Wii U | 77U-BETA（Cemuコア、AGPLスクリプト除外） | frameworkビルド成功（CI run 51844524690、AGPLスクリプト混入チェック通過） | 初回CI run 51839496602はリンク失敗（SharedRAM appex除外でCemuSharedRAM_TryMap/DidUnmap欠落）→自前スタブ追加（TryMap=false→通常AllocateMemoryへfallback）で成功。次はCemuCore.frameworkのIPA同梱+HeavyCore実行ブリッジ接続（iOS26+のみdlopen、GamePad2画面・入力・セーブ）。実機未確認。docs/wiiu.md参照 |
+| Wii U | 77U-BETA（Cemuコア、AGPLスクリプト除外） | 0.11.0でCemuCore.frameworkをIPA同梱＋HeavyCore実行ブリッジ接続（CI確認はリリースノート参照） | iOS 26+のみdlopen（26未満は理由表示）、TV大+GamePad小・切替（TVのみ/GamePadのみ/入れ替え/PiP）、タッチ=GamePad、Joy-Con=Wii U Proコン相当（TouchInputビット変換）、振るZR=GamePadモーション合成、セーブはDocuments/mlc01→Saves/wiiU/mlc01リンクでCemu形式フォルダ取込、JIT判定接続（無効時はインタプリタ）、失敗時理由表示。実機未確認。docs/wiiu.md参照 |
 | VB | Beetle VB（libretro） | ビルドのみ（CI成功 run 51794915209） | 0.4.0で同梱 |
 
 凡例: 動く（実機確認済み）/ ビルド+ヘッドレス検証 / ビルドのみ / 未着手+理由。
