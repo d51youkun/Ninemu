@@ -68,6 +68,9 @@ bash Cores/build_dolphin_bridge.sh \
   "$APP_DIR/Frameworks/DolphinCore.framework" \
   "$APP_DIR/Sys"
 
+# Wii U（77U Cemu、AGPLスクリプト除外、iOS26+のみdlopen）
+bash Cores/build_cemu.sh "$APP_DIR/Frameworks/CemuCore.framework"
+
 cp Info.plist "$APP_DIR/Info.plist"
 sips -z 120 120 icon.png --out "$APP_DIR/AppIcon60x60@2x.png" >/dev/null
 sips -z 180 180 icon.png --out "$APP_DIR/AppIcon60x60@3x.png" >/dev/null
