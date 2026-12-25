@@ -299,6 +299,7 @@ struct LaunchView: View {
     @EnvironmentObject private var sound: SoundEngine
     @Environment(\.dismiss) private var dismiss
     @State private var message: String?
+    @State private var playingCore: LibretroCore?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -315,8 +316,9 @@ struct LaunchView: View {
             }
             Button {
                 sound.play(.launch, theme: .wiiU)
-                if CoreRegistry.isImplemented(game.console) {
-                    message = "起動します。"
+                if let core = CoreRegistry.makeCore(for: game.console)
+                    as? LibretroCore {
+                    playingCore = core
                 } else {
                     message = "\(game.console.displayName) のコアは準備中です。"
                 }
@@ -342,5 +344,8 @@ struct LaunchView: View {
         }
         .padding(28)
         .presentationDetents([.medium, .large])
+        .fullScreenCover(item: $playingCore) { core in
+            EmulatorView(game: game, core: core)
+        }
     }
 }
