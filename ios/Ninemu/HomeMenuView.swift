@@ -13,8 +13,8 @@ struct HomeMenuView: View {
     @AppStorage("homeTheme") private var themeRaw = HomeTheme.wiiU.rawValue
     @State private var selectedConsole: Console? = nil // nil = すべて
     @State private var launchGame: GameItem?
-    @State private var saveImportGame: GameItem?
-    @State private var showingROMImporter = false
+    @State private var importerPresented = false
+    @State private var pendingSaveConsole: Console? = nil // nil = ROM取り込み
     @State private var now = Date()
     @AppStorage("speedMultiplier") private var speedMultiplier = 1.0
     @AppStorage("favorites") private var favoritesRaw = ""
@@ -55,24 +55,20 @@ struct HomeMenuView: View {
             .sheet(item: $launchGame) { game in
                 LaunchView(game: game)
             }
-            .fileImporter(isPresented: $showingROMImporter,
-                          allowedContentTypes: [.data],
+            // fileImporterは1画面に1つだけ（複数付けると片方が効かない）。
+            // 対象は提示前にpendingへ確定させ、dismissで消えないようにする。
+            .fileImporter(isPresented: $importerPresented,
+                          allowedContentTypes: [.item],
                           allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
-                    urls.forEach { library.importROM(from: $0, console: selectedConsole) }
+                if let console = pendingSaveConsole {
+                    library.handleImportResult(result, console: console, isSave: true)
+                } else {
+                    library.handleImportResult(result, console: selectedConsole, isSave: false)
                 }
-            }
-            .fileImporter(isPresented: Binding(
-                            get: { saveImportGame != nil },
-                            set: { if !$0 { saveImportGame = nil } }),
-                          allowedContentTypes: [.data],
-                          allowsMultipleSelection: true) { result in
-                if let game = saveImportGame, case .success(let urls) = result {
-                    urls.forEach { library.importSave(from: $0, console: game.console) }
-                }
-                saveImportGame = nil
+                pendingSaveConsole = nil
             }
             .onAppear {
+                library.reload()
                 sound.play(.startup, theme: theme)
                 Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
                     Task { @MainActor in now = Date() }
@@ -169,7 +165,14 @@ struct HomeMenuView: View {
                     .padding()
             }
             if let message = library.lastMessage {
-                Text(message).font(.footnote).padding(.horizontal)
+                VStack(spacing: 6) {
+                    Text(message).font(.footnote)
+                    ShareLink(item: library.logURL) {
+                        Label("取り込みログを共有", systemImage: "square.and.arrow.up")
+                            .font(.caption)
+                    }
+                }
+                .padding(.horizontal)
             }
         }
     }
@@ -192,7 +195,9 @@ struct HomeMenuView: View {
                     GameIconView(game: game, size: 52)
                     VStack(alignment: .leading) {
                         Text(game.title).lineLimit(2)
-                        Text(game.console.displayName)
+                        Text(CoreRegistry.isImplemented(game.console)
+                             ? game.console.displayName
+                             : "\(game.console.displayName)・コア準備中")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -208,6 +213,11 @@ struct HomeMenuView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                         .frame(height: 30, alignment: .top)
+                    if !CoreRegistry.isImplemented(game.console) {
+                        Text("コア準備中")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
         }
@@ -220,7 +230,8 @@ struct HomeMenuView: View {
                       systemImage: "star")
             }
             Button {
-                saveImportGame = game
+                pendingSaveConsole = game.console
+                importerPresented = true
             } label: {
                 Label("セーブを取り込む", systemImage: "square.and.arrow.down")
             }
@@ -258,7 +269,8 @@ struct HomeMenuView: View {
     private var bottomBar: some View {
         HStack(spacing: 28) {
             bottomButton(icon: "plus.circle.fill", label: "取り込む") {
-                showingROMImporter = true
+                pendingSaveConsole = nil
+                importerPresented = true
             }
             bottomButton(icon: jit.isJITAvailable ? "bolt.fill" : "bolt.slash",
                          label: jit.isJITAvailable ? "JIT有効" : "JITなし") {
@@ -320,7 +332,7 @@ struct LaunchView: View {
                     as? LibretroCore {
                     playingCore = core
                 } else {
-                    message = "\(game.console.displayName) のコアは準備中です。"
+                    message = "\(game.console.displayName) のコアは準備中です。ゲームはライブラリに登録済みで、コアが入ったらそのまま起動できます。"
                 }
             } label: {
                 Text("はじめる")
