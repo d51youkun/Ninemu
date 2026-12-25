@@ -61,8 +61,12 @@ MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
   "$APP_DIR/Frameworks/MelonDSCore.framework"
 # 3DS（Azahar libretro、公式Release資産をSHA固定で同梱）
 bash Cores/build_azahar.sh "$APP_DIR/Frameworks/AzaharCore.framework"
-# GC/Wii（iCube/Dolphin、PVlibDolphinをソースビルド）
+# GC/Wii（iCube/Dolphin、PVlibDolphin同梱＋実行ブリッジ＋Data/Sys配置）
 bash Cores/build_dolphin.sh "$APP_DIR/Frameworks/DolphinCore.framework"
+bash Cores/build_dolphin_bridge.sh \
+  "$APP_DIR/Frameworks/DolphinBridge.framework" \
+  "$APP_DIR/Frameworks/DolphinCore.framework" \
+  "$APP_DIR/Sys"
 
 cp Info.plist "$APP_DIR/Info.plist"
 sips -z 120 120 icon.png --out "$APP_DIR/AppIcon60x60@2x.png" >/dev/null
