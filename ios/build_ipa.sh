@@ -52,7 +52,8 @@ MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
   https://github.com/libretro/mupen64plus-libretro-nx.git \
   8623e490a8773fcb6c10f424cebbdb0ac44e88ea \
   Mupen64PlusCore mupen64plus_next_libretro_ios.dylib LICENSE \
-  "$APP_DIR/Frameworks/Mupen64PlusCore.framework"
+  "$APP_DIR/Frameworks/Mupen64PlusCore.framework" \
+  HAVE_PARALLEL_RSP=0 HAVE_PARALLEL_RDP=0 LLE=0
 MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
   https://github.com/libretro/melonDS.git \
   e67278ed388452bce6d41b54180d26065fd65e21 \
