@@ -11,9 +11,9 @@
 | GBA | mGBA | ビルドのみ（CI確認待ち） | 0.5.0でCMake iOSビルド同梱。AUTODETECT時はセーブ128KiB返却に注意 |
 | N64 | Mupen64Plus-Next（libretro） | ビルドのみ（CI確認待ち） | 0.6.0で同梱。ios-arm64はGLES3/parallel-RDP構成のためHWレンダリング経路が要る可能性あり（現アダプタはソフトウェア映像のみ、angrylion設定で回避できるか実機要確認） |
 | DS | melonDS（libretro版） | ビルドのみ（CI確認待ち） | 0.6.0で同梱。ソフトウェア描画既定、タッチはポインター転送対応済み。2画面レイアウトはコアオプション既定 |
-| 3DS | Azahar | 未着手 | ネイティブ統合、調査中 |
-| GC/Wii | iCube（Dolphin fork） | 未着手 | xcframework方式、調査中 |
-| Wii U | 77U-BETA（Cemuコア、AGPLスクリプト除外） | 未着手 | 洋平確定。JIT自前層、docs/wiiu.md |
+| 3DS | Azahar | 未着手（理由明記） | ネイティブC++統合が必要でlibretro経路なし。iOS層は自前実装が前提、CMake iOSビルド+Metal描画+JIT層接続が大きな作業。次フェーズで単独に進める |
+| GC/Wii | iCube（Dolphin fork） | 未着手（理由明記） | PVlibDolphin.xcframework方式。Dolphin全体のCIビルドは長時間・大容量で、現行IPA CI（macosキュー逼迫）とは別ジョブ化とキャッシュ設計が先。振る=ZR・ポインター=タッチの入力層は準備済み |
+| Wii U | 77U-BETA（Cemuコア、AGPLスクリプト除外） | 未着手（理由明記） | 洋平確定「Wiiuは77u」。CMake+vcpkgビルド、AGPLスクリプト切り分け、JIT自前層・メモリ上限が前提。docs/wiiu.mdに統合計画あり |
 | VB | Beetle VB（libretro） | ビルドのみ（CI確認待ち） | 0.4.0で同梱 |
 
 凡例: 動く（実機確認済み）/ ビルド+ヘッドレス検証 / ビルドのみ / 未着手+理由。
