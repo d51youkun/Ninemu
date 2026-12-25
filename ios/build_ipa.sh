@@ -28,6 +28,22 @@ xcrun swiftc -O \
 # コアはdlopenで読み込むため本体とは静的リンクしない。
 mkdir -p "$APP_DIR/Frameworks"
 bash Cores/build_gambatte.sh ios "$APP_DIR/Frameworks/GambatteCore.framework"
+# FC / SFC / VB（libretro、pinコミットはdocs/cores.md参照）
+bash Cores/build_libretro_core.sh \
+  https://github.com/libretro/libretro-fceumm.git \
+  ea78c5461c516fd35a4e107175b8028faf48663d \
+  FCEUmmCore fceumm_libretro_ios.dylib Copying \
+  "$APP_DIR/Frameworks/FCEUmmCore.framework"
+MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
+  https://github.com/libretro/bsnes.git \
+  63ee22f7af8f5d1ada295c2c98fd7bf261fa62a7 \
+  BsnesCore bsnes_libretro_ios.dylib LICENSE.txt \
+  "$APP_DIR/Frameworks/BsnesCore.framework"
+MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
+  https://github.com/libretro/beetle-vb-libretro.git \
+  3d8052cfee21bf3987545edc684c37f150155d4f \
+  BeetleVBCore mednafen_vb_libretro_ios.dylib COPYING \
+  "$APP_DIR/Frameworks/BeetleVBCore.framework"
 
 cp Info.plist "$APP_DIR/Info.plist"
 sips -z 120 120 icon.png --out "$APP_DIR/AppIcon60x60@2x.png" >/dev/null
