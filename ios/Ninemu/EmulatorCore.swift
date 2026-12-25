@@ -89,9 +89,13 @@ extension EmulatorCore {
 enum CoreRegistry {
     static func makeCore(for console: Console) -> EmulatorCore? {
         // libretro系（GB/GBC接続済み、他はframework同梱で有効化）。
-        // 3DS（Azahar）/ GC・Wii（iCube）/ Wii U（77U）は別アダプタで後段。
         if let core = LibretroCore.make(console: console), core.isBundled {
             return core
+        }
+        // 重い機種（3DS=Azahar / GC・Wii=iCube / Wii U=77U）。
+        // framework同梱だけでは対応済みにせず、実行ABIまで揃ったときだけ有効化。
+        if let heavy = HeavyCore.make(console: console), heavy.hasExecutionEntry {
+            return heavy
         }
         return nil
     }
