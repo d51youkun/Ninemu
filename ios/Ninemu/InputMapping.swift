@@ -204,9 +204,25 @@ final class InputMappingStore: ObservableObject {
 
 // MARK: - キーマッピング画面
 
+/// Joy-Con L/R の使い方（分割接続）。
+enum JoyConMode: String, CaseIterable, Identifiable {
+    case splitBothHands   // L+R両手持ち（Wiiリモコン＋ヌンチャク式）既定
+    case splitTwoPlayers  // L単体・R単体を別プレイヤー（横持ち分割）
+    case paired           // ペア合体を1コントローラーとして使う
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .splitBothHands: return "両手持ち分割（リモコン＋ヌンチャク）"
+        case .splitTwoPlayers: return "横持ち分割（L=1P / R=2P）"
+        case .paired: return "ペア合体（1コントローラー）"
+        }
+    }
+}
+
 struct InputMappingView: View {
     @EnvironmentObject private var store: InputMappingStore
     @State private var console: Console = .wii
+    @AppStorage("joyConMode") private var joyConModeRaw = JoyConMode.splitBothHands.rawValue
 
     var body: some View {
         NavigationStack {
@@ -219,6 +235,20 @@ struct InputMappingView: View {
                         ForEach(store.connectedControllers, id: \.self) { Text($0) }
                     }
                     Button("接続を確認") { store.refreshControllers() }
+                    Text("接続状態はL/R別（バッテリー含む）に表示します。タッチ操作は予備として常に使えます。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Joy-Conモード") {
+                    Picker("Joy-Conモード", selection: $joyConModeRaw) {
+                        ForEach(JoyConMode.allCases) { mode in
+                            Text(mode.displayName).tag(mode.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    Text("両手持ち分割ではRがWiiリモコン側（振る=ZR）、Lがヌンチャク側です。横持ち分割ではL/Rを1P/2Pのプレイヤースロットに割り当てます。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 Section("機種") {
                     Picker("機種", selection: $console) {
