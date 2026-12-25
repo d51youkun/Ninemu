@@ -29,7 +29,7 @@ mkdir -p "$(dirname "$OUTPUT")"
 rm -rf "$OUTPUT" && mkdir -p "$OUTPUT"
 
 LOG="/tmp/ninemu-dolphin-bridge.log"
-if ! xcrun clang++ -std=c++20 -O2 -fobjc-arc \
+if ! xcrun clang++ -std=c++23 -O2 -fobjc-arc \
       -target arm64-apple-ios17.0 -isysroot "$SDK_PATH" \
       -DIOS -DIPHONEOS -DNDEBUG \
       -I"$SRC/Source/Core" \
