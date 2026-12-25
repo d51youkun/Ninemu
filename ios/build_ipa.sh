@@ -47,6 +47,17 @@ MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
   "$APP_DIR/Frameworks/BeetleVBCore.framework"
 # GBA（mGBA、CMakeビルド）
 bash Cores/build_mgba.sh "$APP_DIR/Frameworks/MgbaCore.framework"
+# N64 / DS（libretro）
+MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
+  https://github.com/libretro/mupen64plus-libretro-nx.git \
+  8623e490a8773fcb6c10f424cebbdb0ac44e88ea \
+  Mupen64PlusCore mupen64plus_next_libretro_ios.dylib LICENSE \
+  "$APP_DIR/Frameworks/Mupen64PlusCore.framework"
+MAKEFILE=Makefile bash Cores/build_libretro_core.sh \
+  https://github.com/libretro/melonDS.git \
+  e67278ed388452bce6d41b54180d26065fd65e21 \
+  MelonDSCore melonds_libretro_ios.dylib LICENSE \
+  "$APP_DIR/Frameworks/MelonDSCore.framework"
 
 cp Info.plist "$APP_DIR/Info.plist"
 sips -z 120 120 icon.png --out "$APP_DIR/AppIcon60x60@2x.png" >/dev/null
