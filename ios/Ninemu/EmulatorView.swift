@@ -22,7 +22,24 @@ struct EmulatorView: View {
             Color.black.ignoresSafeArea()
             VStack(spacing: 12) {
                 header
-                MetalFrameView(core: core)
+                GeometryReader { geo in
+                    MetalFrameView(core: core)
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    // 表示領域内の相対位置を-1...1へ
+                                    // （DSタッチスクリーン/Wiiポインター用）
+                                    let x = Float(value.location.x /
+                                                  max(geo.size.width, 1)) * 2 - 1
+                                    let y = Float(value.location.y /
+                                                  max(geo.size.height, 1)) * 2 - 1
+                                    core.setTouch(x: x, y: y, pressed: true)
+                                }
+                                .onEnded { _ in
+                                    core.setTouch(x: 0, y: 0, pressed: false)
+                                }
+                        )
+                }
                     .aspectRatio(CGFloat(core.frameWidth) /
                                  CGFloat(max(core.frameHeight, 1)),
                                  contentMode: .fit)
@@ -171,6 +188,12 @@ struct EmulatorView: View {
         }
         for button in EmuButton.allCases {
             core.setButton(button, player: 0, pressed: pressed.contains(button))
+        }
+        // アナログスティック（N64の3Dスティック等）
+        if let snapshot = controllerInput.snapshots.first {
+            core.setAnalogStick(player: 0,
+                                x: Float(snapshot.leftStick.x),
+                                y: Float(snapshot.leftStick.y))
         }
     }
 
