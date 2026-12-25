@@ -53,7 +53,7 @@ jobs:
           file "$APP/Frameworks/GambatteCore.framework/GambatteCore"
           nm -gU "$APP/Frameworks/GambatteCore.framework/GambatteCore" | grep -q " _retro_run$"
           otool -D "$APP/Frameworks/GambatteCore.framework/GambatteCore"
-          for fw in FCEUmmCore BsnesCore BeetleVBCore MgbaCore; do
+          for fw in FCEUmmCore BsnesCore BeetleVBCore MgbaCore Mupen64PlusCore MelonDSCore; do
             test -f "$APP/Frameworks/$fw.framework/$fw"
             file "$APP/Frameworks/$fw.framework/$fw"
             nm -gU "$APP/Frameworks/$fw.framework/$fw" | grep -q " _retro_run$"
