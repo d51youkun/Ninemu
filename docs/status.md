@@ -5,15 +5,15 @@
 
 | 機種 | コア | 状態 | 備考 |
 |---|---|---|---|
-| FC | FCEUmm（libretro） | ビルドのみ（CI確認待ち） | 0.4.0でframework同梱。FDSはBIOS（disksys.rom）任意配置が必要、セーブは.fds分離 |
-| SFC | bsnes（libretro） | ビルドのみ（CI確認待ち） | 0.4.0で同梱。セーブはコアがsaveディレクトリへ直接読み書き（.srm配置でインポート） |
+| FC | FCEUmm（libretro） | ビルドのみ（CIビルド成功・Verify確認中） | 0.4.0でframework同梱。FDSはBIOS（disksys.rom）任意配置が必要、セーブは.fds分離 |
+| SFC | bsnes（libretro） | ビルドのみ（CIビルド成功・Verify確認中） | 0.4.0で同梱。セーブはコアがsaveディレクトリへ直接読み書き（.srm配置でインポート） |
 | GB/GBC | Gambatte（libretro） | ビルド+ヘッドレス検証 | 0.3.0。CIで自作テストROM300フレーム実行（映像160x144・音声・ステート）。実機未確認 |
-| GBA | mGBA | ビルドのみ（CI確認待ち） | 0.5.0でCMake iOSビルド同梱。AUTODETECT時はセーブ128KiB返却に注意 |
-| N64 | Mupen64Plus-Next（libretro） | ビルドのみ（CI確認待ち） | 0.6.0で同梱。ios-arm64はGLES3/parallel-RDP構成のためHWレンダリング経路が要る可能性あり（現アダプタはソフトウェア映像のみ、angrylion設定で回避できるか実機要確認） |
-| DS | melonDS（libretro版） | ビルドのみ（CI確認待ち） | 0.6.0で同梱。ソフトウェア描画既定、タッチはポインター転送対応済み。2画面レイアウトはコアオプション既定 |
+| GBA | mGBA | ビルドのみ（CIビルド成功・Verify確認中） | 0.5.0でCMake iOSビルド同梱。AUTODETECT時はセーブ128KiB返却に注意 |
+| N64 | Mupen64Plus-Next（libretro） | ビルドのみ（CIビルド成功・Verify確認中） | 0.6.0で同梱。ParaLLEl系は無効化し、angrylion（ソフトウェア描画）+HLE RSP+cached_interpreterを既定コアオプションに設定。同梱zlibは新SDKで壊れるためシステムzlib使用。実機要確認 |
+| DS | melonDS（libretro版） | ビルドのみ（CIビルド成功・Verify確認中） | 0.6.0で同梱。旧libretro版（melonDS 0.9.3ベース）。ソフトウェア描画既定、タッチはポインター転送対応済み。後継melonDS DS（JesseTG）への移行が次課題（FetchContentのSHA固定が必要） |
 | 3DS | Azahar | 未着手（理由明記） | ネイティブC++統合が必要でlibretro経路なし。iOS層は自前実装が前提、CMake iOSビルド+Metal描画+JIT層接続が大きな作業。次フェーズで単独に進める |
 | GC/Wii | iCube（Dolphin fork） | 未着手（理由明記） | PVlibDolphin.xcframework方式。Dolphin全体のCIビルドは長時間・大容量で、現行IPA CI（macosキュー逼迫）とは別ジョブ化とキャッシュ設計が先。振る=ZR・ポインター=タッチの入力層は準備済み |
 | Wii U | 77U-BETA（Cemuコア、AGPLスクリプト除外） | 未着手（理由明記） | 洋平確定「Wiiuは77u」。CMake+vcpkgビルド、AGPLスクリプト切り分け、JIT自前層・メモリ上限が前提。docs/wiiu.mdに統合計画あり |
-| VB | Beetle VB（libretro） | ビルドのみ（CI確認待ち） | 0.4.0で同梱 |
+| VB | Beetle VB（libretro） | ビルドのみ（CIビルド成功・Verify確認中） | 0.4.0で同梱 |
 
 凡例: 動く（実機確認済み）/ ビルド+ヘッドレス検証 / ビルドのみ / 未着手+理由。
