@@ -21,8 +21,14 @@ jobs:
   ios:
     # macos-26 for the iOS 26 SDK (Liquid Glass). App targets iOS 17.0+.
     runs-on: macos-26
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Cache heavy core builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ninemu
+          key: ninemu-cores-${{ hashFiles('ios/Cores/build_azahar.sh', 'ios/Cores/build_dolphin.sh', 'ios/Cores/build_cemu.sh') }}
       - name: Headless core test (Gambatte + self-made test ROM)
         run: |
           set -euo pipefail
@@ -35,6 +41,7 @@ jobs:
           set -o pipefail
           if ! bash ios/build_ipa.sh build 2>&1 | tee /tmp/build.log; then
             echo "::error title=build failed::$(grep -m1 'error:' /tmp/build.log | sed 's/%/%25/g')"
+            echo "::error title=build tail::$(tail -n 5 /tmp/build.log | tr '\n' '|' | sed 's/%/%25/g')"
             tail -n 80 /tmp/build.log
             exit 1
           fi
