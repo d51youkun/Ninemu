@@ -49,6 +49,9 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
     private var handle: UnsafeMutableRawPointer?
     private var api: LibretroAPI?
     private var romData: Data?
+    private var isLoaded = false
+    /// コア申告のfps（表示タイマー用）。
+    private(set) var fps: Double = 59.73
     private var romURL: URL?
     private(set) var saveDataURL: URL?
     private var rtcDataURL: URL?
@@ -57,6 +60,7 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
     private var speed: Double = 1
     private var buttons: [Int: Set<EmuButton>] = [:]
     private var analogSticks: [Int: (x: Float, y: Float)] = [:]
+    private var rightAnalogSticks: [Int: (x: Float, y: Float)] = [:]
     private var touchState: (x: Float, y: Float, pressed: Bool) = (0, 0, false)
     /// コアオプション（GET_VARIABLEで返す値）。機種ごとに既定を持つ。
     var coreOptions: [String: String] = [:]
@@ -127,11 +131,27 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
             // HWレンダリング（Vulkan/OpenGL）受け口が未実装のため
             // ソフトウェア描画を既定にする。CPUはFastInterp（JITなし想定）。
             // セーブはlibretro saveディレクトリ配下（sdmcツリー）に置く。
+            // オプション名・値はAzahar libretro公式ドキュメント準拠
+            // (docs.libretro.com/library/azahar)。HWレンダリング受け口が
+            // 未実装のためSoftware描画、CPU JITは無効(インタプリタ/
+            // FastInterp経路。JIT認可時の有効化は後段)、2画面は
+            // Default Top-Bottom、タッチはポインター転送。
             core.coreOptions = [
                 "citra_graphics_api": "Software",
-                "citra_use_fastinterp": "enabled",
-                "citra_use_libretro_save_path": "enabled",
-                "citra_enable_touch_touchscreen": "enabled",
+                "citra_use_cpu_jit": "Disabled",
+                "citra_use_hw_shader": "Disabled",
+                "citra_use_shader_jit": "Disabled",
+                "citra_resolution_factor": "1x (Native 400x240)",
+                "citra_layout_option": "Default Top-Bottom",
+                "citra_swap_screen": "Top Screen",
+                "citra_render_3d": "Off (2D)",
+                "citra_use_libretro_save_path": "LibRetro Default",
+                "citra_enable_touch_touchscreen": "Enabled",
+                "citra_enable_mouse_touchscreen": "Enabled",
+                "citra_analog_function": "C-Stick",
+                "citra_language_value": "Japanese",
+                "citra_is_new_3ds": "New 3DS",
+                "citra_audio_emulation": "HLE (Fast)",
             ]
             return core
         default:
@@ -155,12 +175,14 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         case dlopenFailed(String)
         case symbolMissing(String)
         case loadFailed
+        case loadFailedDetailed(String)
         var errorDescription: String? {
             switch self {
             case .frameworkMissing(let n): return "コアframeworkが見つかりません: \(n)"
             case .dlopenFailed(let m): return "コアの読み込みに失敗: \(m)"
             case .symbolMissing(let s): return "コアにシンボルがありません: \(s)"
             case .loadFailed: return "ゲームの読み込みに失敗しました"
+            case .loadFailedDetailed(let m): return m
             }
         }
     }
@@ -207,7 +229,6 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         saveDataURL = savesDir.appendingPathComponent("\(base).\(saveExt)")
         rtcDataURL = savesDir.appendingPathComponent("\(base).rtc")
 
-        romData = try Data(contentsOf: url)
         romURL = url
 
         Self.current = self
@@ -226,23 +247,41 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         api.setInputState(LibretroCallbacks.inputState)
         api.initCore()
 
+        // need_fullpath申告コア（Azahar等）や大容量ROMはメモリへ
+        // 全読みせずパスだけ渡す。3DS ROMは最大4GB級で全読みは即死する。
+        let fileSize = (try? FileManager.default
+            .attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
+        let passData = !sysInfo.needFullpath && (fileSize ?? 0) <= 256 * 1024 * 1024
+        if passData { romData = try Data(contentsOf: url) } else { romData = nil }
         let loaded: Bool = url.path.withCString { pathPtr in
-            romData!.withUnsafeBytes { raw in
-                var info = RetroGameInfo(path: pathPtr,
-                                         data: raw.baseAddress,
-                                         size: romData!.count, meta: nil)
-                return withUnsafePointer(to: &info) {
-                    api.loadGame(UnsafeRawPointer($0))
+            if let romData {
+                return romData.withUnsafeBytes { raw in
+                    var info = RetroGameInfo(path: pathPtr,
+                                             data: raw.baseAddress,
+                                             size: romData.count, meta: nil)
+                    return withUnsafePointer(to: &info) {
+                        api.loadGame(UnsafeRawPointer($0))
+                    }
                 }
             }
+            var info = RetroGameInfo(path: pathPtr, data: nil, size: 0, meta: nil)
+            return withUnsafePointer(to: &info) {
+                api.loadGame(UnsafeRawPointer($0))
+            }
         }
-        guard loaded else { throw CoreError.loadFailed }
+        guard loaded else {
+            throw CoreError.loadFailedDetailed(console == .nintendo3DS
+                ? "3DSゲームの読み込みに失敗しました。復号済み形式（.3ds/.cci/.cxi等）か確認してください（暗号化ROM・CIAは読めません）"
+                : "ゲームの読み込みに失敗しました")
+        }
+        isLoaded = true
 
         var av = RetroSystemAVInfo()
         withUnsafeMutablePointer(to: &av) {
             api.getSystemAVInfo(UnsafeMutableRawPointer($0))
         }
         if av.timing.sampleRate > 0 { sampleRate = av.timing.sampleRate }
+        if av.timing.fps > 0 { fps = av.timing.fps }
         if av.geometry.baseWidth > 0 {
             frameWidth = Int(av.geometry.baseWidth)
             frameHeight = Int(av.geometry.baseHeight)
@@ -301,17 +340,18 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
     }
 
     func stop() {
-        guard let api, isRunning || romData != nil else {
+        guard let api, isRunning || isLoaded else {
             isRunning = false
             return
         }
         flushSaveData()
         isRunning = false
         audioPlayer.stop()
-        if romData != nil {
+        if isLoaded {
             api.unloadGame()
             api.deinitCore()
             romData = nil
+            isLoaded = false
         }
         if Self.current === self { Self.current = nil }
     }
@@ -407,6 +447,10 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         analogSticks[player] = (x, y)
     }
 
+    func setRightAnalogStick(player: Int, x: Float, y: Float) {
+        rightAnalogSticks[player] = (x, y)
+    }
+
     func setTouch(x: Float, y: Float, pressed: Bool) {
         touchState = (x, y, pressed)
     }
@@ -415,7 +459,10 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
     fileprivate func inputState(port: UInt32, device: UInt32,
                                 index: UInt32, id: UInt32) -> Int16 {
         if device == 5 { // RETRO_DEVICE_ANALOG
-            let stick = analogSticks[Int(port)] ?? (0, 0)
+            // index 0=左スティック / 1=右スティック（3DS Cスティック等）
+            let stick = index == 1
+                ? (rightAnalogSticks[Int(port)] ?? (0, 0))
+                : (analogSticks[Int(port)] ?? (0, 0))
             let value = id == 0 ? stick.x : -stick.y
             return Int16(max(-1, min(1, value)) * 32767)
         }
@@ -518,8 +565,26 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
             if let data {
                 let av = data.load(as: RetroSystemAVInfo.self)
                 if av.timing.sampleRate > 0 { sampleRate = av.timing.sampleRate }
+        if av.timing.fps > 0 { fps = av.timing.fps }
             }
             return true
+        case 30: // GET_CORE_ASSETS_DIRECTORY
+            guard let data else { return false }
+            let ns = systemDirectory as NSString
+            data.storeBytes(of: ns.utf8String, as: UnsafePointer<CChar>?.self)
+            return true
+        case 27: // GET_LOG_INTERFACE
+            guard let data else { return false }
+            data.storeBytes(of: LibretroCallbacks.logFn,
+                            as: RetroLogFn.self)
+            return true
+        case 14, 44: // SET_HW_RENDER / GET_PREFERRED_HW_RENDER
+            return false // HWレンダリング受け口未実装。Software描画で動かす
+        case 18, 19, 20, 21, 22, 34, 37, 38, 41, 42, 43, 46, 47, 48, 49,
+             50, 51, 52, 56, 57, 58, 59, 61, 62, 63, 64, 65, 66, 67, 70, 71:
+            // フレーム時間/音声コールバック・ディスク制御・サブシステム等は
+            // 未対応。falseでコア側が通常経路に落とす。
+            return false
         default:
             return false
         }
@@ -669,6 +734,7 @@ typealias RetroVideoRefreshFn = @convention(c) (UnsafeRawPointer?, UInt32, UInt3
 typealias RetroAudioSampleFn = @convention(c) (Int16, Int16) -> Void
 typealias RetroAudioSampleBatchFn = @convention(c) (UnsafePointer<Int16>?, Int) -> Int
 typealias RetroInputPollFn = @convention(c) () -> Void
+typealias RetroLogFn = @convention(c) (UInt32, UnsafePointer<CChar>?) -> Void
 typealias RetroInputStateFn = @convention(c) (UInt32, UInt32, UInt32, UInt32) -> Int16
 
 private enum LibretroCallbacks {
@@ -686,6 +752,7 @@ private enum LibretroCallbacks {
         LibretroCore.currentCore?.handleAudioBatch(data: data, frames: frames) ?? frames
     }
     static let inputPoll: RetroInputPollFn = {}
+    static let logFn: RetroLogFn = { _, _ in } // コアログは捨てる（実機ログ共有は後段）
     static let inputState: RetroInputStateFn = { port, device, index, id in
         LibretroCore.currentCore?
             .inputState(port: port, device: device, index: index, id: id) ?? 0
