@@ -80,3 +80,10 @@ GB/GBC（gambatte-libretro）とGBA（mGBA）を実コードで比較し、**Gam
 - 未接続（グレーアウト/理由明記）: 巻き戻し（ステート履歴方式で後段）、コアオプションUI（既定値で動作）、リンクプレイ、RetroAchievements、フレーム補間。
 - 制約: libretroコールバックがコンテキストを持たないため同時実行コアは1つまで。
 - 検証: CIでmacOS向けコアをビルドし、自作テストROM（`tools/make_test_rom.py`、任天堂素材なし）を `tools/libretro_harness.c` で300フレーム実行。160x144映像・音声サンプル・serializeサイズを assert する。実機（iPad）での起動・表示・入力・音声は未確認。
+
+## 0.4.0で追加（FC/SFC/VB、2026-12-25調査）
+
+- FC: libretro-fceumm `ea78c5461c516fd35a4e107175b8028faf48663d`。`make -f Makefile.libretro platform=ios-arm64` → `fceumm_libretro_ios.dylib`。GPL-2.0-or-later（ヘッダ確認）。FDSはBIOS `disksys.rom` が必要（任意配置、Documents/System）。FDSのSAVE_RAMはディスクイメージ全体のため、セーブファイル拡張子を `.fds` に分離した。
+- SFC: libretro/bsnes `63ee22f7af8f5d1ada295c2c98fd7bf261fa62a7`。ルートMakefile `make platform=ios-arm64` → `bsnes_libretro_ios.dylib`。**GPL-3.0-only**。セーブRAMはメモリ経由で返さず、コアがsaveディレクトリの `<ROM名>.srm` を直接読み書きする（インポートはロード前に配置する形で対応）。
+- VB: beetle-vb-libretro `3d8052cfee21bf3987545edc684c37f150155d4f`。`make platform=ios-arm64` → `mednafen_vb_libretro_ios.dylib`。GPL-2.0-or-later。
+- GBA: mGBAはMakefile.libretroが無くCMake（BUILD_LIBRETRO=ON、LIBMGBA_ONLY=ON）のiOSビルド検証が前提。次の段階で扱う。
