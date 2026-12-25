@@ -35,7 +35,7 @@ rm -rf "$OUTPUT" && mkdir -p "$OUTPUT"
 LOG="/tmp/ninemu-dolphin-bridge.log"
 if ! xcrun clang++ -std=c++23 -O2 -fobjc-arc \
       -target arm64-apple-ios17.0 -isysroot "$SDK_PATH" \
-      -DIPHONEOS -DNDEBUG \
+      -DIPHONEOS -D_M_ARM_64=1 -DNDEBUG \
       -I"$SRC/Source/Core" \
       -I"$SRC/Externals/fmt/fmt/include" \
       -F"$(dirname "$CORE_FW")" \
