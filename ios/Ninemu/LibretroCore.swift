@@ -56,6 +56,11 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
     private var sampleRate: Double = 32768
     private var speed: Double = 1
     private var buttons: [Int: Set<EmuButton>] = [:]
+    private var analogSticks: [Int: (x: Float, y: Float)] = [:]
+    private var touchState: (x: Float, y: Float, pressed: Bool) = (0, 0, false)
+    /// コアオプション（GET_VARIABLEで返す値）。機種ごとに既定を持つ。
+    var coreOptions: [String: String] = [:]
+    private var optionCStringStorage: [UnsafeMutablePointer<CChar>] = []
     private var systemDirectory: String = NSTemporaryDirectory()
     private var saveDirectory: String = NSTemporaryDirectory()
 
@@ -80,6 +85,54 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
     static func gambatte(console: Console) -> LibretroCore {
         LibretroCore(console: console, frameworkName: "GambatteCore",
                      coreName: "Gambatte", licenseName: "GPL-2.0")
+    }
+
+    /// 機種→同梱libretroコアframeworkの対応表。
+    /// frameworkが同梱されていない機種はnil（UIは準備中表示）。
+    static func make(console: Console) -> LibretroCore? {
+        switch console {
+        case .gameBoy, .gameBoyColor:
+            return gambatte(console: console)
+        case .famicom:
+            return LibretroCore(console: console, frameworkName: "FCEUmmCore",
+                                coreName: "FCEUmm", licenseName: "GPL-2.0")
+        case .superFamicom:
+            return LibretroCore(console: console, frameworkName: "BsnesCore",
+                                coreName: "bsnes", licenseName: "GPL-3.0-only")
+        case .gameBoyAdvance:
+            return LibretroCore(console: console, frameworkName: "MgbaCore",
+                                coreName: "mGBA", licenseName: "MPL-2.0")
+        case .virtualBoy:
+            return LibretroCore(console: console, frameworkName: "BeetleVBCore",
+                                coreName: "Beetle VB", licenseName: "GPL-2.0")
+        case .nintendo64:
+            let core = LibretroCore(console: console,
+                                    frameworkName: "Mupen64PlusCore",
+                                    coreName: "Mupen64Plus-Next",
+                                    licenseName: "GPL-2.0")
+            // JITなしでも動くようCached Interpreter系を既定にする
+            // （オプション名はコア側定義。実機で要確認）
+            core.coreOptions = [
+                "mupen64plus-cpucore": "cached_interpreter",
+                "mupen64plus-rdp-plugin": "angrylion",
+                "mupen64plus-rsp-plugin": "hle",
+            ]
+            return core
+        case .nintendoDS:
+            return LibretroCore(console: console, frameworkName: "MelonDSCore",
+                                coreName: "melonDS", licenseName: "GPL-3.0")
+        default:
+            return nil
+        }
+    }
+
+    /// 同梱frameworkが実在するか（未同梱機種をUIで準備中にするため）。
+    var isBundled: Bool {
+        guard let frameworks = Bundle.main.privateFrameworksURL else { return false }
+        let path = frameworks
+            .appendingPathComponent("\(frameworkName).framework/\(frameworkName)")
+            .path
+        return FileManager.default.fileExists(atPath: path)
     }
 
     // MARK: - 読み込み
@@ -135,7 +188,10 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         saveDirectory = savesDir.path
         systemDirectory = systemDir.path
         let base = url.deletingPathExtension().lastPathComponent
-        saveDataURL = savesDir.appendingPathComponent("\(base).srm")
+        // FCEUmmのFDSはSAVE_RAMとしてディスクイメージ全体を返すため、
+        // .srmと混ぜず拡張子を分ける（書き戻し=ディスク書き換え）
+        let saveExt = url.pathExtension.lowercased() == "fds" ? "fds" : "srm"
+        saveDataURL = savesDir.appendingPathComponent("\(base).\(saveExt)")
         rtcDataURL = savesDir.appendingPathComponent("\(base).rtc")
 
         romData = try Data(contentsOf: url)
@@ -329,16 +385,29 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
     }
 
     func setAnalogStick(player: Int, x: Float, y: Float) {
-        _ = (player, x, y) // GB/GBCはアナログなし
+        analogSticks[player] = (x, y)
     }
 
     func setTouch(x: Float, y: Float, pressed: Bool) {
-        _ = (x, y, pressed)
+        touchState = (x, y, pressed)
     }
 
     /// libretro入力コールバックから呼ばれる。
     fileprivate func inputState(port: UInt32, device: UInt32,
                                 index: UInt32, id: UInt32) -> Int16 {
+        if device == 5 { // RETRO_DEVICE_ANALOG
+            let stick = analogSticks[Int(port)] ?? (0, 0)
+            let value = id == 0 ? stick.x : -stick.y
+            return Int16(max(-1, min(1, value)) * 32767)
+        }
+        if device == 6 { // RETRO_DEVICE_POINTER
+            switch id {
+            case 0: return Int16(max(-1, min(1, touchState.x)) * 32767)
+            case 1: return Int16(max(-1, min(1, touchState.y)) * 32767)
+            case 2: return touchState.pressed ? 1 : 0
+            default: return 0
+            }
+        }
         guard device == 1 /* RETRO_DEVICE_JOYPAD */ else { return 0 }
         let pressed = buttons[Int(port)] ?? []
         if id == 256 { // RETRO_DEVICE_ID_JOYPAD_MASK
@@ -393,13 +462,27 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         case 3: // GET_CAN_DUPE
             data?.storeBytes(of: true, as: Bool.self)
             return true
-        case 15: // GET_VARIABLE: 既定値を使う
-            if let data {
-                var variable = data.load(as: RetroVariable.self)
+        case 15: // GET_VARIABLE
+            guard let data else { return false }
+            var variable = data.load(as: RetroVariable.self)
+            guard let keyPtr = variable.key,
+                  let value = coreOptions[String(cString: keyPtr)] else {
                 variable.value = nil
                 data.storeBytes(of: variable, as: RetroVariable.self)
+                return false // 未指定はコア既定値
             }
-            return false
+            let cstr = strdup(value)!
+            optionCStringStorage.append(cstr)
+            variable.value = UnsafePointer(cstr)
+            data.storeBytes(of: variable, as: RetroVariable.self)
+            return true
+        case 16, 35, 54, 55, 68, 69: // SET_VARIABLES / CONTROLLER_INFO / CORE_OPTIONS*
+            return true
+        case 24: // GET_INPUT_DEVICE_CAPABILITIES
+            // JOYPAD(1) | ANALOG(5) | POINTER(6)
+            data?.storeBytes(of: UInt64((1 << 1) | (1 << 5) | (1 << 6)),
+                             as: UInt64.self)
+            return true
         case 17: // GET_VARIABLE_UPDATE
             data?.storeBytes(of: false, as: Bool.self)
             return true
