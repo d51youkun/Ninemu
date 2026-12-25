@@ -121,6 +121,19 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         case .nintendoDS:
             return LibretroCore(console: console, frameworkName: "MelonDSCore",
                                 coreName: "melonDS", licenseName: "GPL-3.0")
+        case .nintendo3DS:
+            let core = LibretroCore(console: console, frameworkName: "AzaharCore",
+                                    coreName: "Azahar", licenseName: "GPL-3.0")
+            // HWレンダリング（Vulkan/OpenGL）受け口が未実装のため
+            // ソフトウェア描画を既定にする。CPUはFastInterp（JITなし想定）。
+            // セーブはlibretro saveディレクトリ配下（sdmcツリー）に置く。
+            core.coreOptions = [
+                "citra_graphics_api": "Software",
+                "citra_use_fastinterp": "enabled",
+                "citra_use_libretro_save_path": "enabled",
+                "citra_enable_touch_touchscreen": "enabled",
+            ]
+            return core
         default:
             return nil
         }
