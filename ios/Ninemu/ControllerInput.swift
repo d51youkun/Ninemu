@@ -268,6 +268,7 @@ final class ControllerInputManager: ObservableObject {
             button(pad.buttonOptions, "−", .joyConMinus)
             button(pad.leftThumbstickButton, "Lスティック押し込み", .joyConLStickButton)
             button(pad.rightThumbstickButton, "Rスティック押し込み", .joyConRStickButton)
+            button(pad.buttonHome, "ホーム", .joyConHome)
 
             leftStick = CGPoint(x: CGFloat(pad.leftThumbstick.xAxis.value),
                                 y: CGFloat(pad.leftThumbstick.yAxis.value))
@@ -286,6 +287,45 @@ final class ControllerInputManager: ObservableObject {
             }
             if pad.rightThumbstick.xAxis.value > threshold {
                 labels.append("Rスティック右"); physical.append(.joyConRStickRight)
+            }
+        }
+
+        // extendedGamepadが無い形態（単体Joy-Con等）でも入力を拾う。
+        // physicalInputProfileの要素名から物理入力へ寄せる。
+        if controller.extendedGamepad == nil {
+            let nameMap: [String: PhysicalInput] = [
+                "Button A": .joyConA, "Button B": .joyConB,
+                "Button X": .joyConX, "Button Y": .joyConY,
+                "Direction Pad Up": .joyConUp, "Direction Pad Down": .joyConDown,
+                "Direction Pad Left": .joyConLeft, "Direction Pad Right": .joyConRight,
+                "Left Shoulder": .joyConL, "Right Shoulder": .joyConR,
+                "Left Trigger": .joyConZL, "Right Trigger": .joyConZR,
+                "Button Menu": .joyConPlus, "Button Options": .joyConMinus,
+                "Button Home": .joyConHome,
+                "Left Thumbstick Button": .joyConLStickButton,
+                "Right Thumbstick Button": .joyConRStickButton,
+            ]
+            for (name, element) in controller.physicalInputProfile.buttons
+            where element.isPressed {
+                if let phys = nameMap[name], !physical.contains(phys) {
+                    physical.append(phys)
+                    labels.append(name)
+                }
+            }
+            // 軸（スティック）も要素名で拾う
+            for (name, axis) in controller.physicalInputProfile.axes {
+                let v = CGFloat(axis.value)
+                switch name {
+                case "Left Thumbstick X Axis": leftStick.x = v
+                case "Left Thumbstick Y Axis": leftStick.y = v
+                case "Right Thumbstick X Axis": rightStick.x = v
+                case "Right Thumbstick Y Axis": rightStick.y = v
+                default: break
+                }
+            }
+            if kind == .joyConR {
+                // 単体Rのスティックは右スティックとして扱う
+                if rightStick == .zero { rightStick = leftStick }
             }
         }
 
