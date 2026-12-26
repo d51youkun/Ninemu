@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
+import UIKit
 
 /// ホームメニュー。既定は Wii U ホーム画面風
 /// （アイコングリッド＋下部メニューバー＋時計、青基調＋Liquid Glass）。
@@ -17,6 +18,7 @@ struct HomeMenuView: View {
     @AppStorage("speedMultiplier") private var speedMultiplier = 1.0
     @AppStorage("favorites") private var favoritesRaw = ""
     @State private var searchText = ""
+    @State private var iconVersion = 0
 
     private var favorites: Set<String> {
         Set(favoritesRaw.split(separator: "\n").map(String.init))
@@ -180,7 +182,7 @@ struct HomeMenuView: View {
             if theme == .wii {
                 // チャンネル枠（横長）
                 HStack(spacing: 10) {
-                    GameIconView(game: game, size: 52)
+                    GameIconView(game: game, size: 52).id("\(game.id)-\(iconVersion)")
                     VStack(alignment: .leading) {
                         Text(game.title).lineLimit(2)
                         Text(CoreRegistry.isImplemented(game.console)
@@ -195,7 +197,7 @@ struct HomeMenuView: View {
                 .ninemuGlass(cornerRadius: 18)
             } else {
                 VStack(spacing: 6) {
-                    GameIconView(game: game, size: 76)
+                    GameIconView(game: game, size: 76).id("\(game.id)-\(iconVersion)")
                     Text(game.title)
                         .font(.caption)
                         .lineLimit(2)
@@ -221,6 +223,43 @@ struct HomeMenuView: View {
                 pickFiles(console: game.console, isSave: true)
             } label: {
                 Label("セーブを取り込む", systemImage: "square.and.arrow.down")
+            }
+            Button {
+                library.report("写真を選んでください…")
+                PhotoPicker.present { image in
+                    if let image, GameIconProvider.setCustomIcon(for: game, image: image) {
+                        iconVersion += 1
+                        library.report("アイコンを変更しました")
+                    } else if image != nil {
+                        library.report("アイコンの保存に失敗しました")
+                    }
+                }
+            } label: {
+                Label("アイコンを変更（写真から）", systemImage: "photo")
+            }
+            Button {
+                library.report("画像ファイルを選んでください…")
+                DocumentPicker.present { result in
+                    if case .success(let urls) = result, let url = urls.first,
+                       let image = UIImage(contentsOfFile: url.path),
+                       GameIconProvider.setCustomIcon(for: game, image: image) {
+                        iconVersion += 1
+                        library.report("アイコンを変更しました")
+                    } else {
+                        library.report("画像として読めませんでした")
+                    }
+                }
+            } label: {
+                Label("アイコンを変更（ファイルから）", systemImage: "folder")
+            }
+            if GameIconProvider.hasCustomIcon(for: game) {
+                Button {
+                    GameIconProvider.resetCustomIcon(for: game)
+                    iconVersion += 1
+                    library.report("アイコンを元に戻しました")
+                } label: {
+                    Label("アイコンを元に戻す", systemImage: "arrow.uturn.backward")
+                }
             }
             Button(role: .destructive) {
                 library.delete(game)
