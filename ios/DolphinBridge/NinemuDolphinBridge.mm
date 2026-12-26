@@ -53,6 +53,7 @@ struct Bridge {
 
 std::atomic<bool> g_initialized{false};
 std::atomic<int> g_efb_scale{2};
+std::atomic<int> g_wii_extension{2}; // 2=クラシック固定
 std::atomic<int> g_msaa{0};
 std::mutex g_init_mutex;
 
