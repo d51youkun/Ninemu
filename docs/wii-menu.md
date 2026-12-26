@@ -27,3 +27,12 @@ CoreBluetoothでスキャン→接続→入力レポート解析の自前実装�
 - WiiU/3DSのMiiは形式・保存場所が別（WiiUはmlc01内、3DSはextdata内）で
   WiiのRFL_DBとは互換でないため、相互変換は未対応。各自の共有置き場
   （mlc01 / 3DSセーブ）内での共有のみ。
+
+## Wiiセーブ実ファイルの置き方（MKWii実例）
+`rksys.dat` / `banner.bin` / `wc24dl.vff` / `wc24scr.vff` を
+「セーブ/<ゲーム名>/」に置いてゲームを起動すると、共有NANDの
+`DolphinUser/Wii/title/00010000/<タイトルID下位>/data/` へ自動配置され
+そのまま読める（タイトルIDはディスクIDから自動判定。既存は .bak 退避）。
+rksys.dat内のMiiはMKWii内で使える。共有Mii（RFL_DB.dat）への抽出変換は
+形式解析が必要なため未対応で、他ゲーム共有は似顔絵チャンネル側の
+RFL_DB.dat経由になる。
