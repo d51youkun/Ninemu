@@ -165,6 +165,7 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         guard isBundled, let fw = frameworkBinaryURL else {
             throw HeavyError.frameworkMissing(kind.frameworkName)
         }
+        CrashLog.mark("コア読み込み: \(kind.frameworkName)")
         guard let h = dlopen(fw.path, RTLD_NOW | RTLD_LOCAL) else {
             throw HeavyError.loadFailed(String(cString: dlerror()))
         }
@@ -234,6 +235,7 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         internalScale = GraphicsSettings.effectiveScale(
             forTitle: title, console: console, jitAvailable: jit != 0)
         forwardGraphics()
+        CrashLog.mark("ゲーム起動: \(title) scale=\(internalScale) jit=\(jit)")
         let rc = url.path.withCString { rom in
             saveDir.path.withCString { save in
                 load(core, rom, save, jit, metalLayer,
