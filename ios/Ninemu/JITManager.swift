@@ -64,7 +64,11 @@ final class JITManager: ObservableObject {
             parts.append("コンテナ実行を検出（JITはホスト側の有効化に依存）")
         }
         if !debugged {
-            parts.append("理由: デバッガ認可がこのプロセスに届いていません")
+            if JITProbe.looksLikeContainerGuest || BuiltInJITPreflight.isContainerGuest {
+                parts.append("理由: AppNextゲストでは、AppNext側でNinemuの「JITで起動」をONにし、JIT有効化方式（StikDebug／AppNext2内蔵デバッガ等）が設定された状態で起動しないと認可が届きません。ホスト側だけJIT有効化してもゲストには付きません")
+            } else {
+                parts.append("理由: デバッガ認可がこのプロセスに届いていません。「内蔵JITを有効化」かStikDebugから有効化してください")
+            }
         }
         detail = parts.joined(separator: " / ")
     }
@@ -122,9 +126,15 @@ final class JITManager: ObservableObject {
     func openStikDebug() {
         let bundleID = Bundle.main.bundleIdentifier ?? ""
         let pid = ProcessInfo.processInfo.processIdentifier
-        let urlString = "stikdebug://enable-jit?bundle-id=\(bundleID)&pid=\(pid)&script-name=universal.js"
-        guard let url = URL(string: urlString),
-              UIApplication.shared.canOpenURL(url) else {
+        // StikDebugの主スキームは stikdebug:// で、universal.js指定が
+        // TXM機の領域認可に必須。stikjit:// は旧スキームのフォールバック。
+        // pid指定で今のプロセスへ直接アタッチさせる（ゲスト実行でも有効）。
+        let candidates = [
+            "stikdebug://enable-jit?bundle-id=\(bundleID)&pid=\(pid)&script-name=universal.js",
+            "stikjit://enable-jit?bundle-id=\(bundleID)&pid=\(pid)",
+        ]
+        guard let url = candidates.compactMap(URL.init(string:))
+            .first(where: { UIApplication.shared.canOpenURL($0) }) else {
             lastMessage = "StikDebugが見つかりません。AppNextのJIT有効化から起動するか、StikDebugを入れてください。"
             return
         }
