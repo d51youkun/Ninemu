@@ -38,5 +38,46 @@ enum JITProbe {
         return (info.kp_proc.p_flag & pTraced) != 0
     }
 
+    /// csops の生フラグ（表示・切り分け用）。取得失敗は nil。
+    static var codeSigningFlags: UInt32? {
+        var flags: UInt32 = 0
+        let result = csops(getpid(), csOpsStatus, &flags, MemoryLayout<UInt32>.size)
+        return result == 0 ? flags : nil
+    }
+
+    /// コンテナ（AppNext等のゲスト）実行らしいか。表示の切り分け用。
+    static var looksLikeContainerGuest: Bool {
+        let bundle = Bundle.main.bundlePath
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path ?? ""
+        return bundle.contains("LiveContainer") || bundle.contains("/AppGroup/")
+            || docs.contains("/AppGroup/") || ProcessInfo.processInfo.environment["LIVECONTAINER"] != nil
+    }
+
+    private static var executableProbeCache: Bool?
+
+    /// 実メモリプローブ: CS_DEBUGGED のときだけ RWX ページを確保し、
+    /// arm64 の ret 命令を書いて実際に実行できるか確かめる。
+    /// 未認可では実行しない（TXMで即死するため）。
+    static func executableProbe() -> Bool {
+        if let cached = executableProbeCache { return cached }
+        guard isDebugged else { return false }
+        let size = 16384
+        let ptr = mmap(nil, size, PROT_READ | PROT_WRITE | PROT_EXEC,
+                       MAP_PRIVATE | MAP_ANON, -1, 0)
+        guard ptr != MAP_FAILED, let ptr else {
+            executableProbeCache = false
+            return false
+        }
+        defer { munmap(ptr, size) }
+        // ret 命令 (0xd65f03c0) を書いて命令キャッシュを同期し、呼ぶ。
+        ptr.storeBytes(of: UInt32(0xd65f03c0), as: UInt32.self)
+        sys_icache_invalidate(ptr, 4)
+        typealias Fn = @convention(c) () -> Void
+        let fn = unsafeBitCast(ptr, to: Fn.self)
+        fn()
+        executableProbeCache = true
+        return true
+    }
+
     static func probe() -> Bool { isDebugged }
 }
