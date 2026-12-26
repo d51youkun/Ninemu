@@ -3,8 +3,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    @AppStorage("lastCrashStage") private var lastCrashStage = ""
     var body: some View {
-        TabView {
+        VStack(spacing: 0) {
+            if !lastCrashStage.isEmpty {
+                HStack {
+                    Text("前回クラッシュ: \(lastCrashStage)（詳細はDocuments/crash.log）")
+                        .font(.caption)
+                    Spacer()
+                    Button("閉じる") { lastCrashStage = "" }
+                        .font(.caption)
+                }
+                .padding(8)
+                .background(Color.red.opacity(0.2))
+            }
+            TabView {
             HomeMenuView()
                 .tabItem { Label("ホーム", systemImage: "house") }
             ConsoleListView()
@@ -21,6 +34,7 @@ struct ContentView: View {
                 .tabItem { Label("Miiスタジオ", systemImage: "person.crop.circle") }
             SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape") }
+            }
         }
     }
 }
