@@ -27,14 +27,13 @@ struct ContentView: View {
 
 struct LibraryView: View {
     @EnvironmentObject private var library: GameLibrary
-    @State private var showingROMImporter = false
 
     var body: some View {
         NavigationStack {
             List {
                 if library.games.isEmpty {
                     Section {
-                        Text("まだゲームがありません。右上の＋からROMを取り込んでください。")
+                        Text("まだゲームがありません。右上の＋からROMを選ぶか、\(library.importFolderDescription)")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -71,18 +70,16 @@ struct LibraryView: View {
             .navigationTitle("Ninemu")
             .toolbar {
                 Button {
-                    showingROMImporter = true
+                    library.report("ファイル選択を開いています…")
+                    DocumentPicker.present { result in
+                        library.handleImportResult(result, console: nil, isSave: false)
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
                 .accessibilityLabel("ROMを取り込む")
             }
-            .fileImporter(isPresented: $showingROMImporter,
-                          allowedContentTypes: [.item],
-                          allowsMultipleSelection: true) { result in
-                library.handleImportResult(result, console: nil, isSave: false)
-            }
-            .refreshable { library.reload() }
+            .refreshable { library.scanDocumentsForROMs(); library.reload() }
         }
     }
 }
@@ -92,9 +89,6 @@ struct LibraryView: View {
 struct ConsoleListView: View {
     @EnvironmentObject private var library: GameLibrary
     @EnvironmentObject private var jit: JITManager
-    @State private var importerPresented = false
-    @State private var pendingConsole: Console?
-    @State private var pendingIsSave = false
 
     enum ImportKind { case rom, save }
 
@@ -121,14 +115,16 @@ struct ConsoleListView: View {
                     .foregroundStyle(.secondary)
                     HStack {
                         Button("ROMを取り込む") {
-                            pendingConsole = console
-                            pendingIsSave = false
-                            importerPresented = true
+                            library.report("ファイル選択を開いています…")
+                            DocumentPicker.present { result in
+                                library.handleImportResult(result, console: console, isSave: false)
+                            }
                         }
                         Button("セーブを取り込む") {
-                            pendingConsole = console
-                            pendingIsSave = true
-                            importerPresented = true
+                            library.report("ファイル選択を開いています…")
+                            DocumentPicker.present { result in
+                                library.handleImportResult(result, console: console, isSave: true)
+                            }
                         }
                     }
                     .font(.caption)
@@ -137,13 +133,6 @@ struct ConsoleListView: View {
                 .padding(.vertical, 2)
             }
             .navigationTitle("機種")
-            .fileImporter(isPresented: $importerPresented,
-                          allowedContentTypes: [.item],
-                          allowsMultipleSelection: true) { result in
-                library.handleImportResult(result, console: pendingConsole,
-                                           isSave: pendingIsSave)
-                pendingConsole = nil
-            }
             .safeAreaInset(edge: .bottom) {
                 if let message = library.lastMessage {
                     HStack {
@@ -184,9 +173,32 @@ struct JITView: View {
                             .foregroundStyle(.secondary)
                     }
                     Button("もう一度確認する") { jit.refreshProbe() }
+                    Text(jit.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let checked = jit.lastChecked {
+                        Text("最終確認: \(checked.formatted(date: .omitted, time: .standard))（3秒ごとに自動再判定）")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Section("有効化") {
                     Button("内蔵JITを有効化") { jit.enableBuiltInJIT() }
+                    Button(jit.pairingFileName == nil
+                           ? "ペアリングファイルを取り込む"
+                           : "ペアリングファイルを取り込み直す") {
+                        DocumentPicker.present { result in
+                            switch result {
+                            case .success(let urls):
+                                if let url = urls.first { jit.importPairingFile(from: url) }
+                            case .failure(let error):
+                                jit.lastMessage = "ファイル選択に失敗しました: \(error.localizedDescription)"
+                            }
+                        }
+                    }
+                    if let name = jit.pairingFileName {
+                        Text(name).font(.caption).foregroundStyle(.secondary)
+                    }
                     Button("StikDebugを開く") { jit.openStikDebug() }
                     Text("AppNextから起動する場合は、AppNext側でNinemuのJITをONにして起動してください。明示的にOFFにした場合はその設定を尊重します。")
                         .font(.footnote)
