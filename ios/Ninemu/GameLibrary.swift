@@ -62,6 +62,73 @@ final class GameLibrary: ObservableObject {
         log(message)
     }
 
+    /// 取り込みフォルダの案内（画面表示用）。
+    var importFolderDescription: String {
+        "ファイルアプリの「Ninemu」直下、または「Ninemu / Inbox」にROMを置いて「更新」を押すと自動で取り込みます。"
+    }
+
+    private var isScanningDocuments = false
+
+    /// Documents直下とDocuments/Inboxに置かれたROMを自動取り込みする。
+    /// ファイル選択が開けない環境（コンテナゲスト等）の代替経路。
+    func scanDocumentsForROMs() {
+        guard !isScanningDocuments else { return }
+        isScanningDocuments = true
+        ensureDirectories()
+        let inbox = documentsURL.appendingPathComponent("Inbox", isDirectory: true)
+        try? fm.createDirectory(at: inbox, withIntermediateDirectories: true)
+        var candidates: [URL] = []
+        for dir in [documentsURL, inbox] {
+            let files = (try? fm.contentsOfDirectory(
+                at: dir, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            for file in files {
+                if file.lastPathComponent.hasPrefix(".") { continue }
+                if (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
+                let ext = file.pathExtension.lowercased()
+                if ext == "zip" || Console.console(forROMExtension: ext) != nil {
+                    candidates.append(file)
+                }
+            }
+        }
+        guard !candidates.isEmpty else {
+            isScanningDocuments = false
+            return
+        }
+        log("Documents自動取り込み: \(candidates.count)件 \(candidates.map(\.lastPathComponent).joined(separator: ", "))")
+        Task { @MainActor in
+            var imported = 0
+            for file in candidates {
+                let ext = file.pathExtension.lowercased()
+                if ext == "zip" {
+                    if await importROM(from: file, console: nil) {
+                        try? fm.removeItem(at: file)
+                        imported += 1
+                    }
+                    continue
+                }
+                guard let console = Console.console(forROMExtension: ext) else { continue }
+                let destination = gamesURL(for: console)
+                    .appendingPathComponent(file.lastPathComponent)
+                if fm.fileExists(atPath: destination.path) {
+                    log("自動取り込みスキップ（既にあります）: \(file.lastPathComponent)")
+                    continue
+                }
+                do {
+                    try fm.moveItem(at: file, to: destination)
+                    imported += 1
+                    log("自動取り込み完了: \(file.lastPathComponent) → \(console.displayName)")
+                } catch {
+                    report("自動取り込みに失敗しました: \(file.lastPathComponent)（\(error.localizedDescription)）")
+                }
+            }
+            isScanningDocuments = false
+            if imported > 0 {
+                report("Documentsから\(imported)本のゲームを自動で取り込みました。")
+            }
+            reload()
+        }
+    }
+
     func reload() {
         ensureDirectories()
         var found: [GameItem] = []
