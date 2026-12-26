@@ -316,8 +316,13 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         let dataDir = docs.appendingPathComponent(
             "DolphinUser/Wii/title/00010000/\(hex)/data", isDirectory: true)
         let known = ["rksys.dat", "banner.bin", "wc24dl.vff", "wc24scr.vff"]
+        let importDir = docs.appendingPathComponent("セーブ/取り込みセーブ",
+                                                    isDirectory: true)
         for name in known {
-            let src = saveDir.appendingPathComponent(name)
+            var src = saveDir.appendingPathComponent(name)
+            if !fm.fileExists(atPath: src.path) {
+                src = importDir.appendingPathComponent(name)
+            }
             guard fm.fileExists(atPath: src.path) else { continue }
             try? fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
             let dest = dataDir.appendingPathComponent(name)
