@@ -202,6 +202,14 @@ void ninemu_heavy_shake(void* core, int direction, float strength_g, int active)
     float az = 1.0f + (direction == 2 ? wave : 0);
     CemuBridge_UpdateTouchMotion(1.0f / 60.0f, gx, gy, gz, ax, ay, az, false);
 }
+// アップスケーリング設定を受け取る。Cemu側の解像度はグラフィックパック
+// 方式のため、ここでは保持のみ（描画レイヤーは画面解像度で提示）。
+static int g_upscale = 2;
+void ninemu_heavy_set_graphics(void* core, int scale, int msaa) {
+    (void)core; (void)msaa;
+    g_upscale = scale < 1 ? 1 : (scale > 4 ? 4 : scale);
+    NSLog(@"[NinemuCemu] upscale=%dx", g_upscale);
+}
 void ninemu_heavy_destroy(void* core) {
     auto* c = static_cast<NinemuCemu*>(core);
     if (c && c->started) {
