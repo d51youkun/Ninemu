@@ -390,6 +390,14 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
     }
     /// Wiiポインター表示ON/OFF。OFF時は画面外座標＋非表示で送る。
     /// 座標は画面相対0...1（上端=0）。表示ON直後は中央に出す。
+    /// Wii拡張種別: 0=なし 1=ヌンチャク 2=クラシック（既定）。
+    func setWiiExtension(_ kind: Int) {
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
+        if let sym = dlsym(handle, "ninemu_heavy_set_extension") {
+            unsafeBitCast(sym, to: Fn.self)(core, Int32(kind))
+        }
+    }
+
     func setPointer(x: Float, y: Float, visible: Bool) {
         pointer = (x, y, visible)
         guard console == .wii, let h = handle, let core = nativeCore,
