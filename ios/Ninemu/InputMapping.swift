@@ -157,8 +157,7 @@ struct InputProfile: Codable, Identifiable {
         case .wii, .wiiU:
             // 振る = Joy-Con ZR（洋平指定の既定）。ヌンチャク振りは SL。
             b[PhysicalInput.joyConZR.rawValue] = InputAction.shakeRemote.rawValue
-            b[PhysicalInput.joyConSL.rawValue] = InputAction.shakeNunchuk.rawValue
-            b[PhysicalInput.joyConSR.rawValue] = InputAction.pointerCenter.rawValue
+            // SL/SR等クラコンに無いボタンは既定未割り当て
             // ポインターはタッチが既定（タッチ位置=ポインター、ドラッグで移動、タップ=A）
             b[PhysicalInput.touchScreen.rawValue] = InputAction.pointerTouch.rawValue
             b[PhysicalInput.touchTap.rawValue] = InputAction.a.rawValue
