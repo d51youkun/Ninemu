@@ -148,7 +148,7 @@ struct HomeMenuView: View {
             }
             .padding()
             if games.isEmpty {
-                Text("ゲームがありません。下の「取り込む」からROMを選ぶか、\(library.importFolderDescription)")
+                Text("ゲームフォルダにファイルを置いてください。\(library.importFolderDescription)")
                     .foregroundStyle(.secondary)
                     .padding()
             }
