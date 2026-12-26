@@ -28,6 +28,7 @@ struct HeavyEmulatorView: View {
     @State private var touchAHeld = false
     @State private var upscale = 2
     @AppStorage("shakeOnZR") private var shakeOnZR = false // ZRはクラコンZR優先
+    @State private var mmuEnabled = false
     private var isWiiU: Bool { game.console == .wiiU }
     private var isWii: Bool { game.console == .wii }
 
@@ -76,6 +77,8 @@ struct HeavyEmulatorView: View {
         .onAppear {
             upscale = GraphicsSettings.scale(forTitle: game.title)
             if isWii { core.setWiiExtension(2) } // クラシック固定
+            mmuEnabled = UserDefaults.standard.bool(forKey: "mmu:\(game.title)")
+            core.setMMU(mmuEnabled)
         }
         .onDisappear { stopEmulation() }
         .sheet(isPresented: $showMenu) { gameMenu }
@@ -120,6 +123,12 @@ struct HeavyEmulatorView: View {
                         Text("Joy-Con = クラシックコントローラ固定")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                    Toggle("MMU有効化（次回起動から・遅くなる）", isOn: $mmuEnabled)
+                        .onChange(of: mmuEnabled) { _, v in
+                            UserDefaults.standard.set(v, forKey: "mmu:\(game.title)")
+                        }
+                    Text("コース開始時の警告で止まる場合はMMUをON。速度は落ちます。警告自体では止まらない設定です。")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Picker("アップスケーリング（次回起動から）", selection: $upscale) {
                         Text("等倍").tag(1)
                         Text("2倍").tag(2)
