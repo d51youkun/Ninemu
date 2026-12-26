@@ -58,7 +58,7 @@ final class JITManager: ObservableObject {
         let flags = JITProbe.codeSigningFlags.map { String(format: "0x%08x", $0) } ?? "取得失敗"
         var parts = ["CS_DEBUGGED: \(debugged ? "あり" : "なし")",
                      "デバッガ接続: \(debuggerAttached ? "あり" : "なし")",
-                     "実行プローブ: \(debugged ? (execOK ? "成功" : "失敗") : "未実行（未認可）")",
+                     "RWX確保: \(debugged ? (execOK ? "可" : "不可") : "未確認（未認可）")",
                      "署名フラグ: \(flags)"]
         if JITProbe.looksLikeContainerGuest {
             parts.append("コンテナ実行を検出（JITはホスト側の有効化に依存）")
@@ -71,14 +71,14 @@ final class JITManager: ObservableObject {
 
     // MARK: - 内蔵デバッガ（ペアリングファイル）
 
-    var pairingURL: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Pairing/pairingFile.plist")
-    }
+    var pairingURL: URL { PairingFile.storedURL }
 
     private func loadPairingInfo() {
-        pairingFileName = FileManager.default.fileExists(atPath: pairingURL.path)
-            ? "pairingFile.plist（取り込み済み）" : nil
+        if let info = PairingFile.storedInfo() {
+            pairingFileName = "pairingFile.plist（\(info.kindLabel)）"
+        } else {
+            pairingFileName = nil
+        }
     }
 
     /// ペアリングファイルを取り込む（内蔵デバッガの土台）。
@@ -88,18 +88,13 @@ final class JITManager: ObservableObject {
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         do {
             let data = try Data(contentsOf: source)
-            let obj = try PropertyListSerialization.propertyList(from: data, format: nil)
-            guard let dict = obj as? [String: Any], !dict.isEmpty else {
-                lastMessage = "ペアリングファイルとして読めませんでした（plistの辞書ではありません）。"
-                return
-            }
-            let keys = dict.keys.sorted().joined(separator: ", ")
-            try FileManager.default.createDirectory(
-                at: pairingURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try data.write(to: pairingURL, options: .atomic)
+            let info = try PairingFile.importAndStore(data)
             loadPairingInfo()
-            lastMessage = "ペアリングファイルを取り込みました（キー: \(keys)）。内蔵デバッガの接続処理は次段で有効化します。"
+            if info.isUsableForBuiltInJIT {
+                lastMessage = "ペアリングファイルを取り込みました（\(info.kindLabel)）。Documents/StikJIT/pairingFile.plist に保存済みです。"
+            } else {
+                lastMessage = "このファイルは\(info.kindLabel)で、内蔵デバッガでは使えません。RemotePairing形式のペアリングファイルを取り込んでください。"
+            }
         } catch {
             lastMessage = "ペアリングファイルの取り込みに失敗しました: \(error.localizedDescription)"
         }
@@ -110,19 +105,14 @@ final class JITManager: ObservableObject {
     func enableBuiltInJIT() {
         refreshProbe()
         if isJITAvailable {
-            lastMessage = "JITは既に有効です（実行プローブ確認済み）。"
+            lastMessage = "JITは既に認可済みです（領域準備はコア起動時に行います）。"
             return
         }
-        if JITProbe.looksLikeContainerGuest {
-            lastMessage = "コンテナ（AppNext）ゲスト実行では内蔵デバッガの拡張を作れません。AppNext側でNinemuのJITをONにして起動し直してください。表示は3秒ごとに再判定します。"
+        if let reason = BuiltInJITPreflight.current().blockingReason {
+            lastMessage = reason
             return
         }
-        if pairingFileName == nil {
-            lastMessage = "内蔵デバッガにはペアリングファイルが必要です。下の「ペアリングファイルを取り込む」から選んでください。"
-            return
-        }
-        // 次段: RemotePairingトンネル＋debugserverアタッチ＋TXM認可。
-        lastMessage = "ペアリングファイルは取り込み済みです。内蔵デバッガの接続処理（RemotePairing＋アタッチ）は実装中で、次版で有効化します。いまはStikDebugかAppNextのJIT有効化を使ってください。"
+        lastMessage = "内蔵デバッガの接続処理（ヘルパー拡張＋RemotePairing）は次段で有効化します。"
     }
 
     /// 外部 StikDebug で JIT を有効化する。
