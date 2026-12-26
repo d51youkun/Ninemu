@@ -68,7 +68,7 @@ enum PhysicalInput: String, CaseIterable, Identifiable, Codable {
     case joyConSL, joyConSR
     case joyConPlus, joyConMinus
     case joyConRStickUp, joyConRStickDown, joyConRStickLeft, joyConRStickRight
-    case joyConLStickButton, joyConRStickButton
+    case joyConLStickButton, joyConRStickButton, joyConHome
     case proA, proB, proX, proY, proL, proR, proZL, proZR
     case touchButton
     case touchScreen     // 画面タッチ（ポインター既定）
@@ -94,6 +94,7 @@ enum PhysicalInput: String, CaseIterable, Identifiable, Codable {
         case .joyConRStickRight: return "Joy-Con Rスティック右"
         case .joyConLStickButton: return "Joy-Con Lスティック押し込み"
         case .joyConRStickButton: return "Joy-Con Rスティック押し込み"
+        case .joyConHome: return "Joy-Con ホーム"
         case .proA: return "Proコン A"; case .proB: return "Proコン B"
         case .proX: return "Proコン X"; case .proY: return "Proコン Y"
         case .proL: return "Proコン L"; case .proR: return "Proコン R"
