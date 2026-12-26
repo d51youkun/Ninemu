@@ -66,6 +66,29 @@ final class GameLibrary: ObservableObject {
             try? fm.createDirectory(at: gamesURL(for: console), withIntermediateDirectories: true)
             try? fm.createDirectory(at: savesURL(for: console), withIntermediateDirectories: true)
         }
+        migrateMisplacedSaves()
+    }
+
+    /// 旧版で Saves/<機種>/ に入ってしまったセーブ実ファイルを
+    /// セーブ/取り込みセーブ/ へ移行する（上書き時は .bak 退避）。
+    func migrateMisplacedSaves() {
+        let known = ["rksys.dat", "banner.bin", "wc24dl.vff", "wc24scr.vff"]
+        let dir = savesFolderURL.appendingPathComponent("取り込みセーブ",
+                                                        isDirectory: true)
+        for console in Console.allCases {
+            for name in known {
+                let src = savesURL(for: console).appendingPathComponent(name)
+                guard fm.fileExists(atPath: src.path) else { continue }
+                try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                let dest = dir.appendingPathComponent(name)
+                if fm.fileExists(atPath: dest.path) {
+                    let bak = dest.appendingPathExtension("bak")
+                    try? fm.removeItem(at: bak)
+                    try? fm.moveItem(at: dest, to: bak)
+                }
+                try? fm.moveItem(at: src, to: dest)
+            }
+        }
     }
 
     func log(_ message: String) {
@@ -261,6 +284,17 @@ final class GameLibrary: ObservableObject {
         if ext == "zip" {
             return await importROMFromZip(source, console: console)
         }
+        // セーブ系ファイルはゲーム登録せずセーブ取り込みとして扱う
+        let saveNames = ["rksys.dat", "banner.bin", "wc24dl.vff", "wc24scr.vff"]
+        let saveExts = ["dat", "vff", "sav", "srm", "eep", "sra", "fla"]
+        if saveNames.contains(source.lastPathComponent.lowercased())
+            || saveExts.contains(ext) {
+            let dir = savesFolderURL.appendingPathComponent("取り込みセーブ",
+                                                            isDirectory: true)
+            return await copyInto(source, directory: dir,
+                successMessage: "セーブを取り込みました（次回ゲーム起動時に反映）",
+                expectInLibrary: false)
+        }
         guard let target = console ?? Console.console(forROMExtension: ext) else {
             report("「\(source.lastPathComponent)」は拡張子 .\(ext) から機種を判定できませんでした。機種タブで機種を選んでから取り込むか、対応拡張子のファイルを選んでください。")
             return false
@@ -317,10 +351,11 @@ final class GameLibrary: ObservableObject {
     func importSave(from source: URL, console: Console) async -> Bool {
         log("セーブ取り込み開始: \(source.lastPathComponent) 機種=\(console.shortName)")
         return await copyInto(source, directory: savesURL(for: console),
-                        successMessage: "\(console.displayName) のセーブ「\(source.lastPathComponent)」を取り込みました。")
+                        successMessage: "セーブを取り込みました",
+                        expectInLibrary: false)
     }
 
-    private func copyInto(_ source: URL, directory: URL, successMessage: String) async -> Bool {
+    private func copyInto(_ source: URL, directory: URL, successMessage: String, expectInLibrary: Bool = true) async -> Bool {
         ensureDirectories()
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
@@ -334,8 +369,12 @@ final class GameLibrary: ObservableObject {
             report("「\(source.lastPathComponent)」を取り込み中…（約\(totalSize / 1_000_000)MB、大きいファイルは時間がかかります）")
         }
         do {
+            try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
             if fm.fileExists(atPath: destination.path) {
-                try fm.removeItem(at: destination)
+                // 上書き可。念のため直前版を .bak に残す
+                let bak = destination.appendingPathExtension("bak")
+                try? fm.removeItem(at: bak)
+                try? fm.moveItem(at: destination, to: bak)
             }
             // コピーはバックグラウンドで、進捗は宛先サイズで表示する
             let copyTask = Task.detached(priority: .userInitiated) {
@@ -360,13 +399,14 @@ final class GameLibrary: ObservableObject {
             let size = (try? destination.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             report("\(successMessage)（\(size)バイト）")
             reload()
-            if !games.contains(where: { $0.url == destination }) {
-                report("取り込みは完了しましたが、ライブラリに表示できませんでした: \(destination.path)")
+            if expectInLibrary,
+               !games.contains(where: { $0.url.path == destination.path }) {
+                report("取り込みは完了しましたが、ライブラリに表示できませんでした（\(destination.lastPathComponent)）")
                 return false
             }
             return true
         } catch {
-            report("取り込みに失敗しました: \(error.localizedDescription)（\(source.path) → \(destination.path)）")
+            report("取り込みに失敗しました: \(error.localizedDescription)")
             return false
         }
     }
