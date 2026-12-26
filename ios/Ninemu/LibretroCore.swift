@@ -141,7 +141,7 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
                 "citra_use_cpu_jit": "Disabled",
                 "citra_use_hw_shader": "Disabled",
                 "citra_use_shader_jit": "Disabled",
-                "citra_resolution_factor": "1x (Native 400x240)",
+                "citra_resolution_factor": "2x (800x480)",
                 "citra_layout_option": "Default Top-Bottom",
                 "citra_swap_screen": "Top Screen",
                 "citra_render_3d": "Off (2D)",
@@ -242,6 +242,20 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         }
 
         romURL = url
+        // アップスケーリングをコアオプションへ反映（3DS/N64）
+        let gfxScale = GraphicsSettings.effectiveScale(
+            forTitle: base, console: console, jitAvailable: JITProbe.probe())
+        if console == .nintendo3DS {
+            let factors = ["1x (Native 400x240)", "2x (800x480)",
+                           "3x (1200x720)", "4x (1600x960)"]
+            coreOptions["citra_resolution_factor"] = factors[min(max(gfxScale,1),4)-1]
+        }
+        if console == .nintendo64 {
+            // angrylionはソフトウェア描画のため内部解像度は表示拡大側で効く。
+            // 画面サイズ系オプションがあるコアではここで反映する。
+            coreOptions["mupen64plus-43screensize"] =
+                ["320x240", "640x480", "960x720", "1280x960"][min(max(gfxScale,1),4)-1]
+        }
 
         Self.current = self
         api.setEnvironment(LibretroCallbacks.environment)
