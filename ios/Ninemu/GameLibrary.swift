@@ -284,6 +284,14 @@ final class GameLibrary: ObservableObject {
         if ext == "zip" {
             return await importROMFromZip(source, console: console)
         }
+        // Miiファイルは共有Mii置き場へ（ゲーム登録しない）
+        if ["3dsmii", "miigx", "mii", "mae", "rkg"].contains(ext) {
+            let dir = savesFolderURL.appendingPathComponent("Mii",
+                                                            isDirectory: true)
+            return await copyInto(source, directory: dir,
+                successMessage: "Miiを取り込みました",
+                expectInLibrary: false)
+        }
         // セーブ系ファイルはゲーム登録せずセーブ取り込みとして扱う
         let saveNames = ["rksys.dat", "banner.bin", "wc24dl.vff", "wc24scr.vff"]
         let saveExts = ["dat", "vff", "sav", "srm", "eep", "sra", "fla"]
