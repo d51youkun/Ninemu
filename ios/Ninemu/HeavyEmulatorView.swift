@@ -105,9 +105,7 @@ struct HeavyEmulatorView: View {
         NavigationStack {
             List {
                 Section(game.title) {
-                    Button("設定") { showMenu = true }
-                .foregroundStyle(.white)
-            Button(paused ? "再開" : "一時停止") {
+                    Button(paused ? "再開" : "一時停止") {
                         paused.toggle()
                         if paused { core.pause() } else { core.resume() }
                         showMenu = false
@@ -252,13 +250,15 @@ struct HeavyEmulatorView: View {
     private func touchGesture(size: CGSize) -> AnyGesture<DragGesture.Value> {
         AnyGesture(DragGesture(minimumDistance: 0)
             .onChanged { value in
-                // Wiiはポインタ表示ONのときだけタッチをポインタへ送る。
+                // タッチ中はポインタをその位置に表示して追従させる
+                // （トグルOFFでも触っている間だけ出る。離すと隠れる）。
                 // 座標はゲーム表示領域全体で0...1に正規化し、上端(0)まで届く。
-                if isWii && !pointerVisible { return }
                 let x = Float(value.location.x / max(size.width, 1))
                 let y = Float(value.location.y / max(size.height, 1))
                 pointerPos = CGPoint(x: CGFloat(min(max(x, 0), 1)),
                                      y: CGFloat(min(max(y, 0), 1)))
+                core.setPointer(x: Float(pointerPos.x), y: Float(pointerPos.y),
+                                visible: true)
                 core.setTouch(x: Float(pointerPos.x), y: Float(pointerPos.y),
                               pressed: true)
                 if !isWiiU {
@@ -268,10 +268,17 @@ struct HeavyEmulatorView: View {
             }
             .onEnded { _ in
                 if isWii {
-                    // 指を離してもポインタは最後の位置に残す（表示ON中）。
-                    // Aだけ離す。OFF中は何も送らない。
-                    touchAHeld = false
-                    core.setButton(.a, player: 0, pressed: false)
+                    // 短いタップでも取りこぼさないようAは150ms保持して離す。
+                    // トグルOFFならポインタも隠す。
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        touchAHeld = false
+                        core.setButton(.a, player: 0, pressed: false)
+                        if !pointerVisible {
+                            core.setPointer(x: Float(pointerPos.x),
+                                            y: Float(pointerPos.y),
+                                            visible: false)
+                        }
+                    }
                 } else {
                     core.setTouch(x: 0.5, y: 0.5, pressed: false)
                     if !isWiiU { core.setButton(.a, player: 0, pressed: false) }
@@ -309,7 +316,7 @@ struct HeavyEmulatorView: View {
             .font(small ? .caption : .headline)
             .foregroundStyle(.white)
             .frame(width: small ? 72 : 56, height: small ? 36 : 56)
-            .background(Color.white.opacity(touchButtons.contains(button) ? 0.45 : 0.18),
+            .background(Color.yellow.opacity(touchButtons.contains(button) ? 0.75 : 0.18),
                         in: RoundedRectangle(cornerRadius: 14))
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -320,8 +327,11 @@ struct HeavyEmulatorView: View {
                         }
                     }
                     .onEnded { _ in
-                        touchButtons.remove(button)
-                        syncButtons()
+                        // 最低150ms押下として保持（ポーリング取りこぼし防止）
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            touchButtons.remove(button)
+                            syncButtons()
+                        }
                     }
             )
     }
