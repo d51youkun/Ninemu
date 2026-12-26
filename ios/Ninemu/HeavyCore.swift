@@ -225,6 +225,9 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
             forwardLayout(handle: h, core: core)
         }
         let jit: Int32 = JITProbe.probe() ? 1 : 0
+        internalScale = GraphicsSettings.effectiveScale(
+            forTitle: title, console: console, jitAvailable: jit != 0)
+        forwardGraphics()
         let rc = url.path.withCString { rom in
             saveDir.path.withCString { save in
                 load(core, rom, save, jit, metalLayer,
@@ -346,7 +349,15 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
     }
     func setGraphics(scale: Double, textureFilter: String,
                      anisotropic: Int, msaa: Int, adaptive: Bool) {
-        internalScale = max(1, Int(scale.rounded()))
+        internalScale = min(max(1, Int(scale.rounded())), 4)
+        forwardGraphics(msaa: msaa)
+    }
+    /// アップスケーリングをブリッジへ渡す（Dolphin EFBスケール等）。
+    func forwardGraphics(msaa: Int = GraphicsSettings.msaa) {
+        guard let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_set_graphics") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32) -> Void
+        unsafeBitCast(sym, to: Fn.self)(core, Int32(internalScale), Int32(msaa))
     }
     func setDisplay(refresh120: Bool, unlockFrameRate: Bool,
                     frameInterpolation: Bool) {}
