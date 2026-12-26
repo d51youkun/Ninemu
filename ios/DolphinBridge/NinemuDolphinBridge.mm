@@ -517,6 +517,8 @@ void ninemu_heavy_set_graphics(void* core, int scale, int msaa) {
   g_efb_scale.store(kEfb[s - 1]);
   g_msaa.store(msaa);
   Config::SetBaseOrCurrent(Config::GFX_EFB_SCALE, g_efb_scale.load());
+  Config::SetBaseOrCurrent(Config::GFX_MSAA, msaa);
+  Config::SetBaseOrCurrent(Config::GFX_MAX_ANISOTROPY, 16);
   NSLog(@"[NinemuDolphin] upscale=%dx efb=%d msaa=%d", s, g_efb_scale.load(), msaa);
 }
 
