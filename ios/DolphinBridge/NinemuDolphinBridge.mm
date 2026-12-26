@@ -52,6 +52,8 @@ struct Bridge {
 };
 
 std::atomic<bool> g_initialized{false};
+std::atomic<int> g_efb_scale{2};
+std::atomic<int> g_msaa{0};
 std::mutex g_init_mutex;
 
 bool IsWii(const Bridge* b) { return b->console_id == 2; }
@@ -96,7 +98,7 @@ bool EnsureInitialized(Bridge* b, const std::string& user_dir) {
   // 既定: Metal + Cached Interpreter (JITなしでも起動する)。
   Config::SetBase(Config::MAIN_GFX_BACKEND, std::string("Metal"));
   Config::SetBase(Config::MAIN_CPU_CORE, PowerPC::CPUCore::CachedInterpreter);
-  Config::SetBase(Config::GFX_EFB_SCALE, 2);  // M5向け既定2倍
+  Config::SetBase(Config::GFX_EFB_SCALE, g_efb_scale.load());
   Config::SetBase(Config::GFX_ASYNC_PRESENT, true);
   g_initialized.store(true);
   (void)b;
@@ -188,6 +190,7 @@ void PrepareControllers(Bridge* b) {
 //   失敗したらインタプリタへ落とす
 // - それ以外でJIT認可あり: LuckNoTXM / Legacy + JITコア
 void ConfigureCPU(Bridge* b, bool jit_available) {
+  Config::SetBaseOrCurrent(Config::GFX_EFB_SCALE, g_efb_scale.load());
   bool txm_fallback = false;
   bool use_jit_core = false;
   if (jit_available) {
@@ -472,6 +475,17 @@ void ninemu_heavy_shake(void* core, int direction, float strength_g,
   sm->SetButtonPressed(id, WIIMOTE_SHAKE_Y, on && direction == 2);
   sm->SetButtonPressed(id, WIIMOTE_SHAKE_Z, on && direction == 0);
   (void)strength_g;
+}
+
+// アップスケーリング: scale 1..4 (4=4K目標でEFB 6倍)。起動前に呼ばれる。
+void ninemu_heavy_set_graphics(void* core, int scale, int msaa) {
+  (void)core;
+  static const int kEfb[] = {1, 2, 3, 6};
+  int s = scale < 1 ? 1 : (scale > 4 ? 4 : scale);
+  g_efb_scale.store(kEfb[s - 1]);
+  g_msaa.store(msaa);
+  Config::SetBaseOrCurrent(Config::GFX_EFB_SCALE, g_efb_scale.load());
+  NSLog(@"[NinemuDolphin] upscale=%dx efb=%d msaa=%d", s, g_efb_scale.load(), msaa);
 }
 
 void ninemu_heavy_destroy(void* core) {
