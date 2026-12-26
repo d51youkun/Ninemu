@@ -325,8 +325,8 @@ struct SettingsView: View {
                     Toggle("サイレントモードを尊重", isOn: $respectSilent)
                 }
                 Section("データの場所") {
-                    Text("ゲーム: ファイルアプリの「Ninemu / Games / 機種名」")
-                    Text("セーブ: ファイルアプリの「Ninemu / Saves / 機種名」")
+                    Text("ゲーム: ファイルアプリの「Ninemu / ゲーム」にISO・WBFS等を置くだけ")
+                    Text("セーブ: ファイルアプリの「Ninemu / セーブ / ゲーム名」（自動作成）")
                     Text("音源: ファイルアプリの「Ninemu / Sounds」")
                 }
                 .font(.footnote)
