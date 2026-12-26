@@ -193,10 +193,27 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         nativeCore = core
         // セーブ配置先（インポートしたセーブはここへ置かれる）
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let saveDir = docs.appendingPathComponent("Saves/\(console.folderName)", isDirectory: true)
+        let title = url.deletingPathExtension().lastPathComponent
+        let saveDir = docs.appendingPathComponent("セーブ/\(title)", isDirectory: true)
+        let legacySaveDir = docs.appendingPathComponent("Saves/\(console.folderName)", isDirectory: true)
         try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: legacySaveDir, withIntermediateDirectories: true)
         saveDataURL = saveDir
-        if kind == .cemu { prepareCemuSaveLayout(docs: docs, saveDir: saveDir) }
+        // DolphinUser / mlc01 実体へのリンクをゲーム名フォルダ配下に置く
+        let fm = FileManager.default
+        let dolphinUser = docs.appendingPathComponent("DolphinUser", isDirectory: true)
+        try? fm.createDirectory(at: dolphinUser, withIntermediateDirectories: true)
+        let duLink = saveDir.appendingPathComponent("DolphinUser")
+        if !fm.fileExists(atPath: duLink.path) {
+            try? fm.createSymbolicLink(at: duLink, withDestinationURL: dolphinUser)
+        }
+        if kind == .cemu { prepareCemuSaveLayout(docs: docs, saveDir: legacySaveDir)
+            let mlcLink = saveDir.appendingPathComponent("mlc01")
+            if !fm.fileExists(atPath: mlcLink.path) {
+                try? fm.createSymbolicLink(at: mlcLink,
+                    withDestinationURL: legacySaveDir.appendingPathComponent("mlc01", isDirectory: true))
+            }
+        }
         // JIT判定は実プローブ（JITProbe）で接続する。無ければインタプリタ系へ落とす想定。
         // GamePadレイヤーを先に接続（TVはload引数で渡す）
         if kind == .cemu, let sym = dlsym(h, "ninemu_heavy_set_gamepad_layer") {
