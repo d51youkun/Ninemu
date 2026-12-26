@@ -199,6 +199,7 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: legacySaveDir, withIntermediateDirectories: true)
         saveDataURL = saveDir
+        if kind == .dolphin { mergeSharedMii(docs: docs) }
         // DolphinUser / mlc01 実体へのリンクをゲーム名フォルダ配下に置く
         let fm = FileManager.default
         let dolphinUser = docs.appendingPathComponent("DolphinUser", isDirectory: true)
@@ -244,6 +245,42 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
                 }
             }
             throw HeavyError.loadFailed(detail)
+        }
+    }
+
+    /// 共有Mii: DolphinUser/Wii/shared2/menu/FaceLib/RFL_DB.dat を正とし
+    /// 全Wiiゲームで共有する。ゲーム別セーブ内にMiiデータ(RFL_DB.dat)が
+    /// あれば、共有側が無い場合のみ取り込む（上書きで消さない）。
+    /// 共有側がある場合は取り込み元を MiiImport/<フォルダ名>/ に保管する。
+    private func mergeSharedMii(docs: URL) {
+        let fm = FileManager.default
+        let shared = docs.appendingPathComponent(
+            "DolphinUser/Wii/shared2/menu/FaceLib/RFL_DB.dat")
+        let savesRoot = docs.appendingPathComponent("セーブ", isDirectory: true)
+        guard let games = try? fm.contentsOfDirectory(
+            at: savesRoot, includingPropertiesForKeys: nil) else { return }
+        for gameDir in games {
+            guard let files = fm.enumerator(at: gameDir,
+                includingPropertiesForKeys: nil) else { continue }
+            for case let file as URL in files
+            where file.lastPathComponent == "RFL_DB.dat" {
+                if !fm.fileExists(atPath: shared.path) {
+                    try? fm.createDirectory(
+                        at: shared.deletingLastPathComponent(),
+                        withIntermediateDirectories: true)
+                    try? fm.copyItem(at: file, to: shared)
+                } else if file.path != shared.path {
+                    let keep = docs.appendingPathComponent(
+                        "DolphinUser/MiiImport/\(gameDir.lastPathComponent)",
+                        isDirectory: true)
+                    let dest = keep.appendingPathComponent("RFL_DB.dat")
+                    if !fm.fileExists(atPath: dest.path) {
+                        try? fm.createDirectory(at: keep,
+                                                withIntermediateDirectories: true)
+                        try? fm.copyItem(at: file, to: dest)
+                    }
+                }
+            }
         }
     }
 
