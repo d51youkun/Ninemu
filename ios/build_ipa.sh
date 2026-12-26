@@ -20,7 +20,7 @@ xcrun swiftc -O \
   -framework SwiftUI -framework UIKit -framework Foundation \
   -framework GameController -framework Metal -framework MetalKit \
   -framework AVFoundation \
-  -framework UniformTypeIdentifiers \
+  -framework UniformTypeIdentifiers -framework PhotosUI \
   Ninemu/*.swift \
   -o "$APP_DIR/$APP_NAME"
 
