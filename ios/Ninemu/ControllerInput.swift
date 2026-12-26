@@ -103,7 +103,7 @@ enum ControllerKind: String, Equatable {
         switch self {
         case .joyConL: return "Joy-Con (L)"
         case .joyConR: return "Joy-Con (R)"
-        case .joyConPair: return "Joy-Con ペア"
+        case .joyConPair: return "Joy-Con L+R（両手持ち）"
         case .proController: return "Proコントローラー"
         case .other: return "コントローラー"
         }
@@ -116,6 +116,12 @@ enum ControllerKind: String, Equatable {
         let lower = name.lowercased()
         let isJoyCon = lower.contains("joy-con") || lower.contains("joycon")
         if isJoyCon {
+            // L/R両接続時はiOSが1台に統合し "(L/R)" 等になる。
+            // 先にペア判定しないと片側だけの表示になる。
+            if lower.contains("l/r") || lower.contains("r/l")
+                || lower.contains("pair") || lower.contains("両") {
+                return .joyConPair
+            }
             if lower.contains("(l)") || lower.contains("left") { return .joyConL }
             if lower.contains("(r)") || lower.contains("right") { return .joyConR }
             return .joyConPair
@@ -337,10 +343,19 @@ final class ControllerInputManager: ObservableObject {
         }
         raw.sort()
 
+        // 名前が片側でも、両スティック＋ABXY＋十字が全部ある形態は
+        // L/R統合ペアとして扱う（両手持ち）。
+        var effectiveKind = kind
+        if kind == .joyConL || kind == .joyConR,
+           let pad = controller.extendedGamepad,
+           pad.leftThumbstickButton != nil, pad.rightThumbstickButton != nil {
+            effectiveKind = .joyConPair
+        }
+
         return ControllerSnapshot(
             id: ObjectIdentifier(controller).hashValue,
             name: controller.vendorName ?? kind.displayName,
-            kind: kind,
+            kind: effectiveKind,
             playerIndex: controller.playerIndex.rawValue,
             batteryLevel: controller.battery?.batteryLevel,
             pressedLabels: labels,
