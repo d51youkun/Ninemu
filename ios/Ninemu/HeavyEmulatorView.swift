@@ -27,6 +27,7 @@ struct HeavyEmulatorView: View {
     @State private var homeWasPressed = false
     @State private var touchAHeld = false
     @State private var upscale = 2
+    @AppStorage("shakeOnZR") private var shakeOnZR = false // ZRはクラコンZR優先
     private var isWiiU: Bool { game.console == .wiiU }
     private var isWii: Bool { game.console == .wii }
 
@@ -72,7 +73,10 @@ struct HeavyEmulatorView: View {
             }
             .padding(10)
         }
-        .onAppear { upscale = GraphicsSettings.scale(forTitle: game.title) }
+        .onAppear {
+            upscale = GraphicsSettings.scale(forTitle: game.title)
+            if isWii { core.setWiiExtension(2) } // クラシック固定
+        }
         .onDisappear { stopEmulation() }
         .sheet(isPresented: $showMenu) { gameMenu }
     }
@@ -112,6 +116,11 @@ struct HeavyEmulatorView: View {
                         Toggle("ポインタ表示", isOn: Binding(
                             get: { pointerVisible },
                             set: { setPointerVisible($0) }))
+                    }
+                    if isWii {
+                        Toggle("ZRで振る（OFF=クラコンZR優先）", isOn: $shakeOnZR)
+                        Text("Joy-Con = クラシックコントローラ固定")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     Picker("アップスケーリング（次回起動から）", selection: $upscale) {
                         Text("等倍").tag(1)
