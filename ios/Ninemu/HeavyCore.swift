@@ -491,6 +491,13 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         }
     }
 
+    func setMMU(_ enabled: Bool) {
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
+        if let sym = dlsym(handle, "ninemu_heavy_set_mmu") {
+            unsafeBitCast(sym, to: Fn.self)(nativeCore, enabled ? 1 : 0)
+        }
+    }
+
     func setPointer(x: Float, y: Float, visible: Bool) {
         pointer = (x, y, visible)
         guard console == .wii, let h = handle, let core = nativeCore,
