@@ -7,7 +7,7 @@ import Foundation
 enum GraphicsSettings {
     static func globalScale() -> Int {
         let v = UserDefaults.standard.integer(forKey: "upscale")
-        return v == 0 ? 2 : min(max(v, 1), 4)
+        return v == 0 ? 3 : min(max(v, 1), 4) // 既定3x
     }
     static func scale(forTitle title: String) -> Int {
         let key = "upscale:\(title)"
@@ -21,9 +21,12 @@ enum GraphicsSettings {
     }
     static var adaptive: Bool {
         UserDefaults.standard.object(forKey: "adaptiveResolution") == nil
-            ? true : UserDefaults.standard.bool(forKey: "adaptiveResolution")
+            ? false : UserDefaults.standard.bool(forKey: "adaptiveResolution")
     }
-    static var msaa: Int { UserDefaults.standard.integer(forKey: "msaa") }
+    static var msaa: Int {
+        let v = UserDefaults.standard.integer(forKey: "msaa")
+        return v == 0 ? 4 : v // 既定AA4x
+    }
     /// 実際にコアへ渡す倍率。適応ONかつJITなしの重い機種は1段下げる。
     static func effectiveScale(forTitle title: String, console: Console,
                                jitAvailable: Bool) -> Int {
