@@ -377,6 +377,16 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
             unsafeBitCast(sym, to: Fn.self)(core, x, y, pressed ? 1 : 0)
         }
     }
+    /// Wiiポインター表示ON/OFF。OFF時は画面外座標＋非表示で送る。
+    /// 座標は画面相対0...1（上端=0）。表示ON直後は中央に出す。
+    func setPointer(x: Float, y: Float, visible: Bool) {
+        pointer = (x, y, visible)
+        guard console == .wii, let h = handle, let core = nativeCore,
+              let sym = dlsym(h, "ninemu_heavy_pointer") else { return }
+        typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Float, Float, Int32) -> Void
+        unsafeBitCast(sym, to: Fn.self)(core, visible ? x : -1, visible ? y : -1,
+                                        visible ? 1 : 0)
+    }
     /// Wiiリモコン振る動作（Joy-Con ZR既定）。ControllerInputのShakeEventを受ける。
     func applyShake(_ event: ShakeEvent) {
         guard let h = handle, let core = nativeCore,
