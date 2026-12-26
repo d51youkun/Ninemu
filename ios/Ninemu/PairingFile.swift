@@ -247,14 +247,14 @@ struct BuiltInJITPreflight {
         let create = unsafeBitCast(createSym, to: CreateFromSelf.self)
         let copy = unsafeBitCast(copySym, to: CopyValue.self)
         guard let task = create(nil) else { return nil }
-        defer { CFRelease(Unmanaged<CFTypeRef>.fromOpaque(task).takeUnretainedValue()) }
+        defer { Unmanaged<CFTypeRef>.fromOpaque(task).release() }
         let key = "get-task-allow" as CFString
         guard let value = copy(
                 task, Unmanaged.passUnretained(key).toOpaque(), nil) else {
             return false
         }
         let isTrue = value == Unmanaged.passUnretained(kCFBooleanTrue).toOpaque()
-        CFRelease(Unmanaged<CFTypeRef>.fromOpaque(value).takeUnretainedValue())
+        Unmanaged<CFTypeRef>.fromOpaque(value).release()
         return isTrue
     }
 
