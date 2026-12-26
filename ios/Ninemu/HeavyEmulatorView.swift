@@ -359,6 +359,7 @@ struct HeavyEmulatorView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try core.loadGame(at: url)
+                CrashLog.clearStage()
                 DispatchQueue.main.async {
                     core.start()
                     // ポインタはデフォルト非表示（明示的に隠して送る）
@@ -370,6 +371,7 @@ struct HeavyEmulatorView: View {
                     }
                 }
             } catch {
+                CrashLog.clearStage()
                 DispatchQueue.main.async {
                     message = error.localizedDescription
                 }
