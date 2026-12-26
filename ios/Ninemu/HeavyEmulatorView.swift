@@ -21,45 +21,128 @@ struct HeavyEmulatorView: View {
     @State private var layout: HeavyCore.GamePadLayout = .tvAndGamePad
     /// Wiiポインターはデフォルト非表示。「ポインタ表示」ONのときだけ出す。
     @State private var pointerVisible = false
-    @State private var bootMessageCleared = false
+    @State private var pointerPos = CGPoint(x: 0.5, y: 0.5)
+    @State private var showMenu = false
+    @State private var r3WasPressed = false
+    @State private var homeWasPressed = false
+    @State private var touchAHeld = false
+    @State private var upscale = 2
     private var isWiiU: Bool { game.console == .wiiU }
     private var isWii: Bool { game.console == .wii }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VStack(spacing: 12) {
-                header
-                if isWiiU {
-                    wiiUScreens
-                } else {
-                    GeometryReader { geo in
-                        MetalLayerView(core: core)
-                            .gesture(touchGesture(size: geo.size))
-                            .onAppear {
-                                core.layerWidth = Float(geo.size.width * 2)
-                                core.layerHeight = Float(geo.size.height * 2)
-                                core.layerScale = 2
-                                startIfReady()
-                            }
-                            .onChange(of: geo.size) { _, size in
-                                core.setLayerSize(width: Float(size.width * 2),
-                                                  height: Float(size.height * 2))
-                            }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // ゲーム画面は画面全体（アスペクト維持はコア側、余白最小）
+            if isWiiU {
+                wiiUScreens.ignoresSafeArea()
+            } else {
+                GeometryReader { geo in
+                    MetalLayerView(core: core)
+                        .gesture(touchGesture(size: geo.size))
+                        .onAppear {
+                            core.layerWidth = Float(geo.size.width * 2)
+                            core.layerHeight = Float(geo.size.height * 2)
+                            core.layerScale = 2
+                            startIfReady()
+                        }
+                        .onChange(of: geo.size) { _, size in
+                            core.setLayerSize(width: Float(size.width * 2),
+                                              height: Float(size.height * 2))
+                        }
                 }
+                .ignoresSafeArea()
+            }
+            VStack {
+                header
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+                Spacer()
                 if let message {
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.85))
-                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
                 }
+                controllerStatus
                 touchControls
+                    .opacity(controllerInput.snapshots.isEmpty ? 1 : 0.55)
             }
-            .padding()
+            .padding(10)
         }
+        .onAppear { upscale = GraphicsSettings.scale(forTitle: game.title) }
         .onDisappear { stopEmulation() }
+        .sheet(isPresented: $showMenu) { gameMenu }
+    }
+
+    /// 接続中コントローラー表示（L/R別）。未接続なら理由が分かる表示。
+    private var controllerStatus: some View {
+        Group {
+            if controllerInput.snapshots.isEmpty {
+                Text("コントローラー未接続（Joy-ConをBluetoothで接続してください）")
+                    .foregroundStyle(.orange)
+            } else {
+                Text(controllerInput.snapshots.map {
+                    "\($0.kind.displayName)\($0.pressedLabels.isEmpty ? "" : ": " + $0.pressedLabels.joined(separator: ","))"
+                }.joined(separator: " / "))
+                .foregroundStyle(.white.opacity(0.85))
+            }
+        }
+        .font(.caption2)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(.black.opacity(0.4), in: Capsule())
+    }
+
+    /// ゲーム中メニュー（ホームボタン／設定ボタンで開く）。
+    private var gameMenu: some View {
+        NavigationStack {
+            List {
+                Section(game.title) {
+                    Button("設定") { showMenu = true }
+                .foregroundStyle(.white)
+            Button(paused ? "再開" : "一時停止") {
+                        paused.toggle()
+                        if paused { core.pause() } else { core.resume() }
+                        showMenu = false
+                    }
+                    if isWii {
+                        Toggle("ポインタ表示", isOn: Binding(
+                            get: { pointerVisible },
+                            set: { setPointerVisible($0) }))
+                    }
+                    Picker("アップスケーリング（次回起動から）", selection: $upscale) {
+                        Text("等倍").tag(1)
+                        Text("2倍").tag(2)
+                        Text("3倍").tag(3)
+                        Text("4倍（4K目標）").tag(4)
+                    }
+                    .onChange(of: upscale) { _, v in
+                        GraphicsSettings.setScale(v, forTitle: game.title)
+                    }
+                    Text("コントローラー: \(controllerInput.snapshots.isEmpty ? "未接続" : controllerInput.snapshots.map(\.kind.displayName).joined(separator: " / "))")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("ゲームを終了", role: .destructive) {
+                        showMenu = false
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("設定")
+            .toolbar {
+                Button("閉じる") { showMenu = false }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func setPointerVisible(_ visible: Bool) {
+        pointerVisible = visible
+        core.setPointer(x: Float(pointerPos.x), y: Float(pointerPos.y),
+                        visible: visible)
+        if !visible { core.setButton(.a, player: 0, pressed: false) }
     }
 
     private var header: some View {
@@ -79,15 +162,12 @@ struct HeavyEmulatorView: View {
             }
             if isWii {
                 Button(pointerVisible ? "ポインタ表示中" : "ポインタ表示") {
-                    pointerVisible.toggle()
-                    // ON直後は中央、OFFは画面外＋非表示で送る
-                    core.setPointer(x: 0.5, y: 0.5, visible: pointerVisible)
-                    if !pointerVisible {
-                        core.setButton(.a, player: 0, pressed: false)
-                    }
+                    setPointerVisible(!pointerVisible)
                 }
                 .foregroundStyle(pointerVisible ? .yellow : .white)
             }
+            Button("設定") { showMenu = true }
+                .foregroundStyle(.white)
             Button(paused ? "再開" : "一時停止") {
                 paused.toggle()
                 if paused { core.pause() } else { core.resume() }
@@ -168,14 +248,20 @@ struct HeavyEmulatorView: View {
                 if isWii && !pointerVisible { return }
                 let x = Float(value.location.x / max(size.width, 1))
                 let y = Float(value.location.y / max(size.height, 1))
-                core.setTouch(x: min(max(x, 0), 1), y: min(max(y, 0), 1),
+                pointerPos = CGPoint(x: CGFloat(min(max(x, 0), 1)),
+                                     y: CGFloat(min(max(y, 0), 1)))
+                core.setTouch(x: Float(pointerPos.x), y: Float(pointerPos.y),
                               pressed: true)
-                if !isWiiU { core.setButton(.a, player: 0, pressed: true) }
+                if !isWiiU {
+                    touchAHeld = true
+                    core.setButton(.a, player: 0, pressed: true)
+                }
             }
             .onEnded { _ in
                 if isWii {
                     // 指を離してもポインタは最後の位置に残す（表示ON中）。
                     // Aだけ離す。OFF中は何も送らない。
+                    touchAHeld = false
                     core.setButton(.a, player: 0, pressed: false)
                 } else {
                     core.setTouch(x: 0.5, y: 0.5, pressed: false)
@@ -249,9 +335,7 @@ struct HeavyEmulatorView: View {
                     core.start()
                     // ポインタはデフォルト非表示（明示的に隠して送る）
                     if isWii { core.setPointer(x: 0.5, y: 0.5, visible: false) }
-                    message = isWiiU
-                        ? "起動中…（Wii U実機確認中・JIT推奨）"
-                        : "起動中…（実機確認中）"
+                    message = nil
                     timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0,
                                                  repeats: true) { _ in
                         Task { @MainActor in syncButtons() }
@@ -271,17 +355,7 @@ struct HeavyEmulatorView: View {
         core.stop()
     }
 
-    @State private var bootTicks = 0
     private func syncButtons() {
-        // 起動成功（コア実行中が続いたらフレーム受信とみなす）で
-        // 「起動中…」表示を消す。残し続けない。
-        if !bootMessageCleared, core.isRunningNative {
-            bootTicks += 1
-            if bootTicks > 120 {
-                bootMessageCleared = true
-                if message?.hasPrefix("起動中") == true { message = nil }
-            }
-        }
         let profile = inputStore.profile(for: game.console)
         var pressed = touchButtons
         for physical in controllerInput.pressedPhysicalInputs {
@@ -293,16 +367,39 @@ struct HeavyEmulatorView: View {
             core.setButton(button, player: 0, pressed: pressed.contains(button))
         }
         // Aはタッチポインターのタップでも押すため合算のみ (離す処理はタッチ側)
-        if pressed.contains(.a) {
+        if pressed.contains(.a) || touchAHeld {
             core.setButton(.a, player: 0, pressed: true)
+        } else {
+            core.setButton(.a, player: 0, pressed: false)
         }
         if let snapshot = controllerInput.snapshots.first {
             core.setAnalogStick(player: 0,
                                 x: Float(snapshot.leftStick.x),
                                 y: Float(snapshot.leftStick.y))
-            core.setRightStick(player: 0,
-                               x: Float(snapshot.rightStick.x),
-                               y: Float(snapshot.rightStick.y))
+            if !(isWii && pointerVisible) {
+                core.setRightStick(player: 0,
+                                   x: Float(snapshot.rightStick.x),
+                                   y: Float(snapshot.rightStick.y))
+            }
+        }
+        // Rスティック押し込みでポインタ表示/非表示（Wii）
+        let r3 = controllerInput.pressedPhysicalInputs.contains(.joyConRStickButton)
+        if isWii && r3 && !r3WasPressed { setPointerVisible(!pointerVisible) }
+        r3WasPressed = r3
+        // ホームボタンで設定（ゲーム中メニュー）
+        let home = controllerInput.pressedPhysicalInputs.contains(.joyConHome)
+        if home && !homeWasPressed { showMenu = true }
+        homeWasPressed = home
+        // Rスティックでポインタ移動（表示中のみ）
+        if isWii && pointerVisible,
+           let snap = controllerInput.snapshots.first {
+            let sx = snap.rightStick.x, sy = snap.rightStick.y
+            if abs(sx) > 0.15 || abs(sy) > 0.15 {
+                pointerPos.x = min(max(pointerPos.x + sx * 0.02, 0), 1)
+                pointerPos.y = min(max(pointerPos.y - sy * 0.02, 0), 1)
+                core.setPointer(x: Float(pointerPos.x), y: Float(pointerPos.y),
+                                visible: true)
+            }
         }
         // 振る (ZR既定)
         if let event = controllerInput.shakeEvent {
