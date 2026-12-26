@@ -20,38 +20,56 @@ struct EmulatorView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VStack(spacing: 12) {
+            // ゲーム画面は画面全体（アスペクト維持で最大化）
+            GeometryReader { geo in
+                MetalFrameView(core: core)
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                let x = Float(value.location.x /
+                                              max(geo.size.width, 1)) * 2 - 1
+                                let y = Float(value.location.y /
+                                              max(geo.size.height, 1)) * 2 - 1
+                                core.setTouch(x: x, y: y, pressed: true)
+                            }
+                            .onEnded { _ in
+                                core.setTouch(x: 0, y: 0, pressed: false)
+                            }
+                    )
+            }
+            .aspectRatio(CGFloat(core.frameWidth) /
+                         CGFloat(max(core.frameHeight, 1)),
+                         contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+            VStack {
                 header
-                GeometryReader { geo in
-                    MetalFrameView(core: core)
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    // 表示領域内の相対位置を-1...1へ
-                                    // （DSタッチスクリーン/Wiiポインター用）
-                                    let x = Float(value.location.x /
-                                                  max(geo.size.width, 1)) * 2 - 1
-                                    let y = Float(value.location.y /
-                                                  max(geo.size.height, 1)) * 2 - 1
-                                    core.setTouch(x: x, y: y, pressed: true)
-                                }
-                                .onEnded { _ in
-                                    core.setTouch(x: 0, y: 0, pressed: false)
-                                }
-                        )
-                }
-                    .aspectRatio(CGFloat(core.frameWidth) /
-                                 CGFloat(max(core.frameHeight, 1)),
-                                 contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.35),
+                                in: RoundedRectangle(cornerRadius: 14))
+                Spacer()
                 if let message {
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(.black.opacity(0.5),
+                                    in: RoundedRectangle(cornerRadius: 10))
                 }
+                Text(controllerInput.snapshots.isEmpty
+                     ? "コントローラー未接続"
+                     : controllerInput.snapshots.map(\.kind.displayName)
+                        .joined(separator: " / "))
+                    .font(.caption2)
+                    .foregroundStyle(controllerInput.snapshots.isEmpty
+                                     ? .orange : .white.opacity(0.85))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.black.opacity(0.4), in: Capsule())
                 touchControls
+                    .opacity(controllerInput.snapshots.isEmpty ? 1 : 0.55)
             }
-            .padding()
+            .padding(10)
         }
         .onAppear { startEmulation() }
         .onDisappear { stopEmulation() }
