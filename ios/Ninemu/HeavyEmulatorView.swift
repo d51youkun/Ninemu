@@ -19,7 +19,11 @@ struct HeavyEmulatorView: View {
     @State private var started = false
     @State private var touchButtons: Set<EmuButton> = []
     @State private var layout: HeavyCore.GamePadLayout = .tvAndGamePad
+    /// Wiiポインターはデフォルト非表示。「ポインタ表示」ONのときだけ出す。
+    @State private var pointerVisible = false
+    @State private var bootMessageCleared = false
     private var isWiiU: Bool { game.console == .wiiU }
+    private var isWii: Bool { game.console == .wii }
 
     var body: some View {
         ZStack {
@@ -72,6 +76,17 @@ struct HeavyEmulatorView: View {
             if isWiiU {
                 Button(layoutLabel) { cycleLayout() }
                     .foregroundStyle(.white)
+            }
+            if isWii {
+                Button(pointerVisible ? "ポインタ表示中" : "ポインタ表示") {
+                    pointerVisible.toggle()
+                    // ON直後は中央、OFFは画面外＋非表示で送る
+                    core.setPointer(x: 0.5, y: 0.5, visible: pointerVisible)
+                    if !pointerVisible {
+                        core.setButton(.a, player: 0, pressed: false)
+                    }
+                }
+                .foregroundStyle(pointerVisible ? .yellow : .white)
             }
             Button(paused ? "再開" : "一時停止") {
                 paused.toggle()
@@ -148,14 +163,24 @@ struct HeavyEmulatorView: View {
     private func touchGesture(size: CGSize) -> AnyGesture<DragGesture.Value> {
         AnyGesture(DragGesture(minimumDistance: 0)
             .onChanged { value in
+                // Wiiはポインタ表示ONのときだけタッチをポインタへ送る。
+                // 座標はゲーム表示領域全体で0...1に正規化し、上端(0)まで届く。
+                if isWii && !pointerVisible { return }
                 let x = Float(value.location.x / max(size.width, 1))
                 let y = Float(value.location.y / max(size.height, 1))
-                core.setTouch(x: x, y: y, pressed: true)
+                core.setTouch(x: min(max(x, 0), 1), y: min(max(y, 0), 1),
+                              pressed: true)
                 if !isWiiU { core.setButton(.a, player: 0, pressed: true) }
             }
             .onEnded { _ in
-                core.setTouch(x: 0.5, y: 0.5, pressed: false)
-                if !isWiiU { core.setButton(.a, player: 0, pressed: false) }
+                if isWii {
+                    // 指を離してもポインタは最後の位置に残す（表示ON中）。
+                    // Aだけ離す。OFF中は何も送らない。
+                    core.setButton(.a, player: 0, pressed: false)
+                } else {
+                    core.setTouch(x: 0.5, y: 0.5, pressed: false)
+                    if !isWiiU { core.setButton(.a, player: 0, pressed: false) }
+                }
             })
     }
     private var touchControls: some View {
@@ -222,6 +247,8 @@ struct HeavyEmulatorView: View {
                 try core.loadGame(at: url)
                 DispatchQueue.main.async {
                     core.start()
+                    // ポインタはデフォルト非表示（明示的に隠して送る）
+                    if isWii { core.setPointer(x: 0.5, y: 0.5, visible: false) }
                     message = isWiiU
                         ? "起動中…（Wii U実機確認中・JIT推奨）"
                         : "起動中…（実機確認中）"
@@ -244,7 +271,17 @@ struct HeavyEmulatorView: View {
         core.stop()
     }
 
+    @State private var bootTicks = 0
     private func syncButtons() {
+        // 起動成功（コア実行中が続いたらフレーム受信とみなす）で
+        // 「起動中…」表示を消す。残し続けない。
+        if !bootMessageCleared, core.isRunningNative {
+            bootTicks += 1
+            if bootTicks > 120 {
+                bootMessageCleared = true
+                if message?.hasPrefix("起動中") == true { message = nil }
+            }
+        }
         let profile = inputStore.profile(for: game.console)
         var pressed = touchButtons
         for physical in controllerInput.pressedPhysicalInputs {
