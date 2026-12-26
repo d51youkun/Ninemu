@@ -200,7 +200,7 @@ struct JITView: View {
                         Text(name).font(.caption).foregroundStyle(.secondary)
                     }
                     Button("StikDebugを開く") { jit.openStikDebug() }
-                    Text("AppNextから起動する場合は、AppNext側でNinemuのJITをONにして起動してください。明示的にOFFにした場合はその設定を尊重します。")
+                    Text("AppNextから起動する場合は、AppNext側でNinemuの「JITで起動」をONにし、JIT有効化方式が設定された状態で起動してください。ホスト側だけ有効化してもゲストには付きません。付かない場合は、Ninemuを起動したまま上の「StikDebugを開く」で今のプロセスへ直接アタッチし、戻ってからゲームを起動してください（Wii/GCは起動時にTXM認可を行います）。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Text("JITがなくてもファミコン〜DSはそのまま動きます。N64・3DS・ゲームキューブ・WiiはJITがあると大幅に速くなります。")
