@@ -431,7 +431,7 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
     func setWiiExtension(_ kind: Int) {
         typealias Fn = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Void
         if let sym = dlsym(handle, "ninemu_heavy_set_extension") {
-            unsafeBitCast(sym, to: Fn.self)(core, Int32(kind))
+            unsafeBitCast(sym, to: Fn.self)(nativeCore, Int32(kind))
         }
     }
 
