@@ -199,7 +199,12 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
         try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(at: legacySaveDir, withIntermediateDirectories: true)
         saveDataURL = saveDir
-        if kind == .dolphin { mergeSharedMii(docs: docs) }
+        if kind == .dolphin {
+            mergeSharedMii(docs: docs)
+            if console == .wii {
+                installWiiSaveFiles(docs: docs, saveDir: saveDir, romURL: url)
+            }
+        }
         // DolphinUser / mlc01 実体へのリンクをゲーム名フォルダ配下に置く
         let fm = FileManager.default
         let dolphinUser = docs.appendingPathComponent("DolphinUser", isDirectory: true)
@@ -281,6 +286,52 @@ final class HeavyCore: NSObject, EmulatorCore, Identifiable {
                     }
                 }
             }
+        }
+    }
+
+    /// ディスクID（先頭4文字）を読む。ISOは先頭、WBFSは0x100。
+    private func discID4(_ url: URL) -> String? {
+        guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? fh.close() }
+        func readAt(_ offset: UInt64) -> String? {
+            try? fh.seek(toOffset: offset)
+            guard let data = try? fh.read(upToCount: 4), data.count == 4,
+                  let str = String(data: data, encoding: .ascii),
+                  str.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+            return str
+        }
+        if let magic = readAt(0), magic == "WBFS" { return readAt(0x100) }
+        return readAt(0)
+    }
+
+    /// 「セーブ/<ゲーム名>/」に置かれたWiiセーブ実ファイル
+    /// (rksys.dat / banner.bin / wc24dl.vff / wc24scr.vff 等) を
+    /// 共有NANDの該当タイトルセーブへ配置する。
+    /// 配置先: DolphinUser/Wii/title/00010000/<タイトルID下位>/data/
+    /// 既存ファイルは上書き前に .bak へ退避する（消さない）。
+    private func installWiiSaveFiles(docs: URL, saveDir: URL, romURL: URL) {
+        guard let id4 = discID4(romURL) else { return }
+        let hex = id4.utf8.map { String(format: "%02x", $0) }.joined()
+        let fm = FileManager.default
+        let dataDir = docs.appendingPathComponent(
+            "DolphinUser/Wii/title/00010000/\(hex)/data", isDirectory: true)
+        let known = ["rksys.dat", "banner.bin", "wc24dl.vff", "wc24scr.vff"]
+        for name in known {
+            let src = saveDir.appendingPathComponent(name)
+            guard fm.fileExists(atPath: src.path) else { continue }
+            try? fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
+            let dest = dataDir.appendingPathComponent(name)
+            if fm.fileExists(atPath: dest.path) {
+                let srcSize = (try? fm.attributesOfItem(atPath: src.path)[.size] as? Int) ?? -1
+                let dstSize = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? Int) ?? -2
+                if srcSize == dstSize { continue }
+                let bak = dataDir.appendingPathComponent(name + ".bak")
+                if !fm.fileExists(atPath: bak.path) {
+                    try? fm.copyItem(at: dest, to: bak)
+                }
+                try? fm.removeItem(at: dest)
+            }
+            try? fm.copyItem(at: src, to: dest)
         }
     }
 
