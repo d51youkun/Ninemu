@@ -7,6 +7,11 @@ struct GameItem: Identifiable, Hashable {
     let url: URL
     var id: String { url.path }
     var title: String { url.deletingPathExtension().lastPathComponent }
+    /// セーブ/<ゲーム名>/ フォルダ。
+    var saveFolderURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("セーブ/\(title)", isDirectory: true)
+    }
     var fileSize: Int64 {
         let values = try? url.resourceValues(forKeys: [.fileSizeKey])
         return Int64(values?.fileSize ?? 0)
@@ -14,7 +19,10 @@ struct GameItem: Identifiable, Hashable {
 }
 
 /// ROM / セーブデータの管理。
-/// 配置: Documents/Games/<機種>/ に ROM、Documents/Saves/<機種>/ にセーブ。
+/// 主経路（洋平確定仕様）: Documents/ゲーム/ にISO/WBFS等を置くだけで
+/// その場参照でライブラリに表示（コピーしない）。セーブは
+/// Documents/セーブ/<ゲーム名>/ を自動作成してそこに置く。
+/// 旧配置 Documents/Games/<機種>/・Documents/Saves/<機種>/ も読み続ける。
 /// ファイルアプリからも見える（UIFileSharingEnabled）。
 /// 取り込みの成否は必ず lastMessage とログ（Documents/ninemu-import.log）に残す。
 /// 失敗を無言で握りつぶさない（実機で「選択しても読み込まれない」対策）。
@@ -40,7 +48,20 @@ final class GameLibrary: ObservableObject {
         documentsURL.appendingPathComponent("Saves/\(console.folderName)", isDirectory: true)
     }
 
+    /// 「ゲーム」フォルダ（置くだけ主経路）。
+    var gamesFolderURL: URL {
+        documentsURL.appendingPathComponent("ゲーム", isDirectory: true)
+    }
+    /// 「セーブ」フォルダ（配下にゲーム名フォルダを自動作成）。
+    var savesFolderURL: URL {
+        documentsURL.appendingPathComponent("セーブ", isDirectory: true)
+    }
+
     func ensureDirectories() {
+        try? fm.createDirectory(at: gamesFolderURL, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: savesFolderURL, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: documentsURL.appendingPathComponent("Inbox", isDirectory: true),
+                                withIntermediateDirectories: true)
         for console in Console.allCases {
             try? fm.createDirectory(at: gamesURL(for: console), withIntermediateDirectories: true)
             try? fm.createDirectory(at: savesURL(for: console), withIntermediateDirectories: true)
@@ -64,7 +85,7 @@ final class GameLibrary: ObservableObject {
 
     /// 取り込みフォルダの案内（画面表示用）。
     var importFolderDescription: String {
-        "ファイルアプリの「Ninemu」直下、または「Ninemu / Inbox」にROMを置いて「更新」を押すと自動で取り込みます。"
+        "ファイルアプリの「Ninemu / ゲーム」フォルダにISO・WBFS等のゲームファイルを置いてください。置くだけで自動で表示され、セーブは「Ninemu / セーブ / ゲーム名」に自動で作られます。"
     }
 
     private var isScanningDocuments = false
@@ -85,7 +106,7 @@ final class GameLibrary: ObservableObject {
                 if file.lastPathComponent.hasPrefix(".") { continue }
                 if (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
                 let ext = file.pathExtension.lowercased()
-                if ext == "zip" || Console.console(forROMExtension: ext) != nil {
+                if ext == "zip" || Console.console(forROMExtension: ext) != nil || ["iso","rvz","wia","ciso","chd","nkit"].contains(ext) {
                     candidates.append(file)
                 }
             }
@@ -106,8 +127,9 @@ final class GameLibrary: ObservableObject {
                     }
                     continue
                 }
-                guard let console = Console.console(forROMExtension: ext) else { continue }
-                let destination = gamesURL(for: console)
+                guard Console.console(forROMExtension: ext) != nil
+                        || ["iso", "rvz", "wia", "ciso", "chd", "nkit"].contains(ext) else { continue }
+                let destination = gamesFolderURL
                     .appendingPathComponent(file.lastPathComponent)
                 if fm.fileExists(atPath: destination.path) {
                     log("自動取り込みスキップ（既にあります）: \(file.lastPathComponent)")
@@ -116,7 +138,7 @@ final class GameLibrary: ObservableObject {
                 do {
                     try fm.moveItem(at: file, to: destination)
                     imported += 1
-                    log("自動取り込み完了: \(file.lastPathComponent) → \(console.displayName)")
+                    log("自動取り込み完了: \(file.lastPathComponent) → ゲームフォルダ")
                 } catch {
                     report("自動取り込みに失敗しました: \(file.lastPathComponent)（\(error.localizedDescription)）")
                 }
@@ -129,9 +151,55 @@ final class GameLibrary: ObservableObject {
         }
     }
 
+    /// ISO等のヘッダからGC/Wiiを判定する（Wii magic 0x5D1C9EA3 / GC magic 0xC2339F3D）。
+    static func sniffDiscConsole(_ url: URL) -> Console? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: 65536)) ?? Data()
+        func u32be(_ offset: Int) -> UInt32? {
+            guard data.count >= offset + 4 else { return nil }
+            return UInt32(data[offset]) << 24 | UInt32(data[offset + 1]) << 16
+                | UInt32(data[offset + 2]) << 8 | UInt32(data[offset + 3])
+        }
+        if u32be(0x18) == 0x5D1C9EA3 { return .wii }
+        if u32be(0x1C) == 0xC2339F3D { return .gameCube }
+        // RVZ/WIA等は内部オフセットがずれるため先頭64KBを走査する
+        if data.count >= 4 {
+            for i in 0...(data.count - 4) {
+                if u32be(i) == 0x5D1C9EA3 { return .wii }
+                if u32be(i) == 0xC2339F3D { return .gameCube }
+            }
+        }
+        return nil
+    }
+
     func reload() {
         ensureDirectories()
         var found: [GameItem] = []
+        // 主経路: 「ゲーム」フォルダをその場参照でスキャン（コピーしない）
+        let folderFiles = (try? fm.contentsOfDirectory(
+            at: gamesFolderURL, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey])) ?? []
+        for file in folderFiles {
+            if file.lastPathComponent.hasPrefix(".") { continue }
+            if (try? file.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
+            let ext = file.pathExtension.lowercased()
+            let title = file.deletingPathExtension().lastPathComponent
+            // セーブ/<ゲーム名>/ninemu-console.txt があれば機種指定を優先
+            var console: Console? = nil
+            let meta = savesFolderURL.appendingPathComponent("\(title)/ninemu-console.txt")
+            if let raw = try? String(contentsOf: meta, encoding: .utf8) {
+                console = Console(rawValue: raw.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            if console == nil { console = Console.console(forROMExtension: ext) }
+            if console == nil { console = Self.sniffDiscConsole(file) }
+            guard let resolved = console else {
+                log("ゲームフォルダ: 機種を判定できないため表示しません: \(file.lastPathComponent)")
+                continue
+            }
+            let item = GameItem(console: resolved, url: file)
+            try? fm.createDirectory(at: item.saveFolderURL, withIntermediateDirectories: true)
+            found.append(item)
+        }
         for console in Console.allCases {
             let dir = gamesURL(for: console)
             let files = (try? fm.contentsOfDirectory(
@@ -140,7 +208,9 @@ final class GameLibrary: ObservableObject {
                 // 拡張子で弾かない。取り込んだものは必ず表示し、
                 // 起動できない場合は起動時に理由を出す。
                 if file.lastPathComponent.hasPrefix(".") { continue }
-                found.append(GameItem(console: console, url: file))
+                let item = GameItem(console: console, url: file)
+                try? fm.createDirectory(at: item.saveFolderURL, withIntermediateDirectories: true)
+                if !found.contains(where: { $0.url == file }) { found.append(item) }
             }
         }
         games = found.sorted {
@@ -195,8 +265,17 @@ final class GameLibrary: ObservableObject {
             report("「\(source.lastPathComponent)」は拡張子 .\(ext) から機種を判定できませんでした。機種タブで機種を選んでから取り込むか、対応拡張子のファイルを選んでください。")
             return false
         }
-        return await copyInto(source, directory: gamesURL(for: target),
+        let ok = await copyInto(source, directory: gamesFolderURL,
                         successMessage: "\(target.displayName) に「\(source.lastPathComponent)」を取り込みました。")
+        if ok {
+            let title = source.deletingPathExtension().lastPathComponent
+            let dir = savesFolderURL.appendingPathComponent(title, isDirectory: true)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? target.rawValue.write(to: dir.appendingPathComponent("ninemu-console.txt"),
+                                       atomically: true, encoding: .utf8)
+            reload()
+        }
+        return ok
     }
 
     private func importROMFromZip(_ source: URL, console: Console?) async -> Bool {
