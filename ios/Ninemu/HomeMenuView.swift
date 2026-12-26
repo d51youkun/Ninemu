@@ -13,8 +13,6 @@ struct HomeMenuView: View {
     @AppStorage("homeTheme") private var themeRaw = HomeTheme.wiiU.rawValue
     @State private var selectedConsole: Console? = nil // nil = すべて
     @State private var launchGame: GameItem?
-    @State private var importerPresented = false
-    @State private var pendingSaveConsole: Console? = nil // nil = ROM取り込み
     @State private var now = Date()
     @AppStorage("speedMultiplier") private var speedMultiplier = 1.0
     @AppStorage("favorites") private var favoritesRaw = ""
@@ -55,20 +53,10 @@ struct HomeMenuView: View {
             .sheet(item: $launchGame) { game in
                 LaunchView(game: game)
             }
-            // fileImporterは1画面に1つだけ（複数付けると片方が効かない）。
-            // 対象は提示前にpendingへ確定させ、dismissで消えないようにする。
-            .fileImporter(isPresented: $importerPresented,
-                          allowedContentTypes: [.item],
-                          allowsMultipleSelection: true) { result in
-                if let console = pendingSaveConsole {
-                    library.handleImportResult(result, console: console, isSave: true)
-                } else {
-                    library.handleImportResult(result, console: selectedConsole, isSave: false)
-                }
-                pendingSaveConsole = nil
-            }
             .onAppear {
                 library.reload()
+                library.scanDocumentsForROMs()
+                jit.refreshProbe()
                 sound.play(.startup, theme: theme)
                 Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
                     Task { @MainActor in now = Date() }
@@ -160,7 +148,7 @@ struct HomeMenuView: View {
             }
             .padding()
             if games.isEmpty {
-                Text("ゲームがありません。下の＋からROMを取り込んでください。")
+                Text("ゲームがありません。下の「取り込む」からROMを選ぶか、\(library.importFolderDescription)")
                     .foregroundStyle(.secondary)
                     .padding()
             }
@@ -230,8 +218,7 @@ struct HomeMenuView: View {
                       systemImage: "star")
             }
             Button {
-                pendingSaveConsole = game.console
-                importerPresented = true
+                pickFiles(console: game.console, isSave: true)
             } label: {
                 Label("セーブを取り込む", systemImage: "square.and.arrow.down")
             }
@@ -266,11 +253,18 @@ struct HomeMenuView: View {
         }
     }
 
+    /// UIKitピッカーを直接提示する。タップ直後に必ず見える反応を出す。
+    private func pickFiles(console: Console?, isSave: Bool) {
+        library.report("ファイル選択を開いています…")
+        DocumentPicker.present { result in
+            library.handleImportResult(result, console: console, isSave: isSave)
+        }
+    }
+
     private var bottomBar: some View {
         HStack(spacing: 28) {
             bottomButton(icon: "plus.circle.fill", label: "取り込む") {
-                pendingSaveConsole = nil
-                importerPresented = true
+                pickFiles(console: selectedConsole, isSave: false)
             }
             bottomButton(icon: jit.isJITAvailable ? "bolt.fill" : "bolt.slash",
                          label: jit.isJITAvailable ? "JIT有効" : "JITなし") {
@@ -282,7 +276,10 @@ struct HomeMenuView: View {
                 speedMultiplier = speedMultiplier >= 5 ? 1 : speedMultiplier + 1
             }
             bottomButton(icon: "arrow.clockwise", label: "更新") {
+                library.report("Documentsを確認しています…")
+                library.scanDocumentsForROMs()
                 library.reload()
+                jit.refreshProbe()
             }
         }
         .padding(.vertical, 10)
