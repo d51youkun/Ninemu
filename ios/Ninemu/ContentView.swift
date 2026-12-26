@@ -17,6 +17,8 @@ struct ContentView: View {
                 .tabItem { Label("操作", systemImage: "gamecontroller.fill") }
             NavigationStack { InputTestView() }
                 .tabItem { Label("入力テスト", systemImage: "waveform.path.ecg") }
+            MiiStudioView()
+                .tabItem { Label("Miiスタジオ", systemImage: "person.crop.circle") }
             SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape") }
         }
