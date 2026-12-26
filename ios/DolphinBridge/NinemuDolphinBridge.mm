@@ -144,6 +144,9 @@ void PrepareControllers(Bridge* b) {
     Config::SetBaseOrCurrent(Config::GetInfoForWiimoteSource(0),
                              WiimoteSource::Emulated);
     BindTouchscreen(Wiimote::GetConfig(), 0, 4);
+    // ポインタはデフォルト非表示
+    ciface::iOS::StateManager::GetInstance()->SetButtonPressed(
+        4, ciface::iOS::WIIMOTE_IR_HIDE, true);
   } else {
     BindTouchscreen(Pad::GetConfig(), 0, 0);
   }
@@ -160,20 +163,17 @@ void ConfigureCPU(Bridge* b, bool jit_available) {
   if (jit_available) {
 #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
     if (@available(iOS 26, *)) {
-      // TXM有無はコア側判定に任せる。認可済み領域があれば再利用、
-      // 無ければデバッガ接続中 (P_TRACED相当をSwift側jit判定で代用せず
-      // ここではCS_DEBUGGEDのみ) のときだけハンドシェイクを試す。
-      if (Common::IsTXMJITAvailable_LuckTXM()) {
-        Common::SetJitType(Common::JitType::LuckTXM);
-        Common::AllocateExecutableMemoryRegion();
-        use_jit_core = Common::IsTXMAvailable();
-        txm_fallback = !use_jit_core;
-      } else {
-        // 未認可TXMでbrkを踏むとSIGTRAP即死の危険があるため、
-        // StikDebug接続中であることが確実な経路が無い間は踏まない。
-        Common::SetJitType(Common::JitType::LuckNoTXM);
-        txm_fallback = true;
-      }
+      // CS_DEBUGGED (jit_available) のときは領域確保を試す。
+      // IsTXMJITAvailable_LuckTXM() は「領域確保済みか」であり、
+      // 確保前にこれで分岐すると永遠に確保されずbrkハンドシェイク
+      // (universal PrepareRegion/Detach) が発行されないのが旧バグ。
+      // AllocateExecutableMemoryRegion内にはSIGTRAPネットがあり、
+      // ブローカー不在でもインタプリタへ安全に落ちる。
+      Common::SetJitType(Common::JitType::LuckTXM);
+      Common::AllocateExecutableMemoryRegion();
+      use_jit_core = Common::IsTXMAvailable();
+      txm_fallback = !use_jit_core;
+      if (!use_jit_core) Common::SetJitType(Common::JitType::LuckNoTXM);
     } else
 #endif
     {
@@ -362,10 +362,12 @@ static void SetStickAxes(int id, ciface::iOS::ButtonType left,
                          ciface::iOS::ButtonType up,
                          ciface::iOS::ButtonType down, float x, float y) {
   auto* sm = ciface::iOS::StateManager::GetInstance();
-  // LEFT/UP軸はTouchscreen側で符号反転されるため大きさを正で渡す。
-  sm->SetAxisValue(id, left, x < 0 ? -x : 0.0f);
+  // LEFT/UP軸はTouchscreenデバイス側で符号反転 (m_neg=-1) されるため、
+  // StateManagerには負の値を書く。正の大きさを書くと反転後に負値となり
+  // 式評価で0にクランプされ、左・上方向が丸ごと消える (実機で確認)。
+  sm->SetAxisValue(id, left, x < 0 ? x : 0.0f);
   sm->SetAxisValue(id, right, x > 0 ? x : 0.0f);
-  sm->SetAxisValue(id, up, y > 0 ? y : 0.0f);
+  sm->SetAxisValue(id, up, y > 0 ? -y : 0.0f);
   sm->SetAxisValue(id, down, y < 0 ? -y : 0.0f);
 }
 
@@ -394,20 +396,33 @@ void ninemu_heavy_set_stick2(void* core, int player, float x, float y) {
                  STICK_C_DOWN, x, y);
 }
 
-// ポインター=タッチ。x,yは画面相対0..1。タップ=Aボタン。
+// ポインター=タッチ。x,yは画面相対0..1 (上端y=0)。pressed=表示ON/OFF。
+// IR_LEFT/IR_UPはTouchscreenデバイスで符号反転されるため負値を書く。
+// 正の大きさだと反転後に0クランプされ上・左へ行けない (0.11.1実機バグ)。
 void ninemu_heavy_pointer(void* core, float x, float y, int pressed) {
   auto* b = static_cast<Bridge*>(core);
   if (!b || !IsWii(b)) return;
   using namespace ciface::iOS;
   auto* sm = StateManager::GetInstance();
   int id = TouchId(b, 0);
-  float dx = (x - 0.5f) * 2.0f;
-  float dy = (0.5f - y) * 2.0f;
-  sm->SetAxisValue(id, WIIMOTE_IR_LEFT, dx < 0 ? -dx : 0.0f);
+  if (pressed == 0) {
+    // 非表示: 軸を戻してIR_HIDEを立てる
+    sm->SetAxisValue(id, WIIMOTE_IR_LEFT, 0.0f);
+    sm->SetAxisValue(id, WIIMOTE_IR_RIGHT, 0.0f);
+    sm->SetAxisValue(id, WIIMOTE_IR_UP, 0.0f);
+    sm->SetAxisValue(id, WIIMOTE_IR_DOWN, 0.0f);
+    sm->SetButtonPressed(id, WIIMOTE_IR_HIDE, true);
+    return;
+  }
+  float cx = x < 0 ? 0 : (x > 1 ? 1 : x);
+  float cy = y < 0 ? 0 : (y > 1 ? 1 : y);
+  float dx = (cx - 0.5f) * 2.0f;
+  float dy = (0.5f - cy) * 2.0f;
+  sm->SetAxisValue(id, WIIMOTE_IR_LEFT, dx < 0 ? dx : 0.0f);
   sm->SetAxisValue(id, WIIMOTE_IR_RIGHT, dx > 0 ? dx : 0.0f);
-  sm->SetAxisValue(id, WIIMOTE_IR_UP, dy > 0 ? dy : 0.0f);
+  sm->SetAxisValue(id, WIIMOTE_IR_UP, dy > 0 ? -dy : 0.0f);
   sm->SetAxisValue(id, WIIMOTE_IR_DOWN, dy < 0 ? -dy : 0.0f);
-  sm->SetButtonPressed(id, WIIMOTE_IR_HIDE, pressed == 0);
+  sm->SetButtonPressed(id, WIIMOTE_IR_HIDE, false);
 }
 
 void ninemu_heavy_set_touch(void* core, float x, float y, int pressed) {
