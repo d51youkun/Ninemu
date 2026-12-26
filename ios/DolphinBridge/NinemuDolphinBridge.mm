@@ -54,6 +54,7 @@ struct Bridge {
 std::atomic<bool> g_initialized{false};
 std::atomic<int> g_efb_scale{2};
 std::atomic<int> g_wii_extension{2}; // 2=クラシック固定
+std::atomic<int> g_mmu{0};
 std::atomic<int> g_msaa{0};
 std::mutex g_init_mutex;
 
@@ -99,6 +100,9 @@ bool EnsureInitialized(Bridge* b, const std::string& user_dir) {
   // 既定: Metal + Cached Interpreter (JITなしでも起動する)。
   Config::SetBase(Config::MAIN_GFX_BACKEND, std::string("Metal"));
   Config::SetBase(Config::MAIN_CPU_CORE, PowerPC::CPUCore::CachedInterpreter);
+  // panic警告で止まらない（警告はログのみ、続行）
+  Config::SetBase(Config::MAIN_USE_PANIC_HANDLERS, false);
+  Config::SetBase(Config::MAIN_MMU, g_mmu.load() != 0);
   Config::SetBase(Config::GFX_EFB_SCALE, g_efb_scale.load());
   Config::SetBase(Config::GFX_ASYNC_PRESENT, true);
   g_initialized.store(true);
@@ -519,6 +523,11 @@ void ninemu_heavy_set_graphics(void* core, int scale, int msaa) {
 void ninemu_heavy_set_extension(void* core, int kind) {
   (void)core;
   g_wii_extension.store(kind);
+}
+void ninemu_heavy_set_mmu(void* core, int enabled) {
+  (void)core;
+  g_mmu.store(enabled);
+  Config::SetBaseOrCurrent(Config::MAIN_MMU, enabled != 0);
 }
 void ninemu_heavy_destroy(void* core) {
   auto* b = static_cast<Bridge*>(core);
