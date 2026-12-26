@@ -30,6 +30,12 @@ struct NinemuApp: App {
                     }
                 }
                 .onAppear {
+                    CrashLog.install()
+                    if let prev = CrashLog.previousCrashStage() {
+                        CrashLog.append("前回クラッシュ段階: \(prev)")
+                        UserDefaults.standard.set(prev, forKey: "lastCrashStage")
+                        CrashLog.clearStage()
+                    }
                     library.reload()
                     library.scanDocumentsForROMs()
                     jit.refreshProbe()
