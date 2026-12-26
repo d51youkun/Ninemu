@@ -124,6 +124,36 @@ void BindTouchscreen(InputConfig* config, int index, int touch_id) {
   if (!controller) return;
   ciface::Core::DeviceQualifier dq;
   if (!FindTouchscreenQualifier(touch_id, &dq)) return;
+  // Sys側Touchscreen.iniにはIR/Hide束縛が無く、ポインタ非表示が効かない。
+  // ユーザープロファイルにSys内容+IR/Hide(Button 118)を置いて補う。
+  if (touch_id >= 4) {
+    std::string user_dir = config->GetUserProfileDirectoryPath();
+    std::string sys_dir = config->GetSysProfileDirectoryPath();
+    auto join = [](const std::string& d) {
+      return d + (d.empty() || d.back() == '/' ? "" : "/") + "Touchscreen.ini";
+    };
+    std::string user_path = join(user_dir);
+    std::string sys_path = join(sys_dir);
+    NSString* user_ns = [NSString stringWithUTF8String:user_path.c_str()];
+    NSString* sys_ns = [NSString stringWithUTF8String:sys_path.c_str()];
+    NSFileManager* fm = [NSFileManager defaultManager];
+    NSString* content = [NSString stringWithContentsOfFile:user_ns
+                                                  encoding:NSUTF8StringEncoding
+                                                     error:nil];
+    if (!content || ![content containsString:@"IR/Hide"]) {
+      NSString* base = content ?: [NSString stringWithContentsOfFile:sys_ns
+                                                            encoding:NSUTF8StringEncoding
+                                                               error:nil];
+      if (base) {
+        [fm createDirectoryAtPath:[user_ns stringByDeletingLastPathComponent]
+            withIntermediateDirectories:YES attributes:nil error:nil];
+        NSString* patched = [base stringByAppendingString:
+            @"\nIR/Hide = `Button 118`\n"];
+        [patched writeToFile:user_ns atomically:YES
+                    encoding:NSUTF8StringEncoding error:nil];
+      }
+    }
+  }
   for (const std::string& dir : {config->GetUserProfileDirectoryPath(),
                                  config->GetSysProfileDirectoryPath()}) {
     std::string path = dir + (dir.empty() || dir.back() == '/' ? "" : "/") +
