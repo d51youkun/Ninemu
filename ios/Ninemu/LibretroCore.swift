@@ -212,7 +212,10 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
 
         let documents = FileManager.default
             .urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let base0 = url.deletingPathExtension().lastPathComponent
         let savesDir = documents
+            .appendingPathComponent("セーブ/\(base0)", isDirectory: true)
+        let legacySavesDir = documents
             .appendingPathComponent("Saves/\(console.folderName)", isDirectory: true)
         let systemDir = documents
             .appendingPathComponent("System", isDirectory: true)
@@ -228,6 +231,15 @@ final class LibretroCore: NSObject, ObservableObject, EmulatorCore, Identifiable
         let saveExt = url.pathExtension.lowercased() == "fds" ? "fds" : "srm"
         saveDataURL = savesDir.appendingPathComponent("\(base).\(saveExt)")
         rtcDataURL = savesDir.appendingPathComponent("\(base).rtc")
+        // 旧配置のセーブがあれば壊さずコピー移行する
+        for name in ["\(base).\(saveExt)", "\(base).rtc"] {
+            let old = legacySavesDir.appendingPathComponent(name)
+            let new = savesDir.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: old.path),
+               !FileManager.default.fileExists(atPath: new.path) {
+                try? FileManager.default.copyItem(at: old, to: new)
+            }
+        }
 
         romURL = url
 
