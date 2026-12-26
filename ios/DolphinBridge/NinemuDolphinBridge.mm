@@ -104,6 +104,7 @@ bool EnsureInitialized(Bridge* b, const std::string& user_dir) {
   Config::SetBase(Config::MAIN_USE_PANIC_HANDLERS, false);
   Config::SetBase(Config::MAIN_MMU, g_mmu.load() != 0);
   Config::SetBase(Config::GFX_EFB_SCALE, g_efb_scale.load());
+  Config::SetBase(Config::GFX_MSAA, g_msaa.load());
   Config::SetBase(Config::GFX_ASYNC_PRESENT, true);
   g_initialized.store(true);
   (void)b;
@@ -210,6 +211,8 @@ void PrepareControllers(Bridge* b) {
 // - それ以外でJIT認可あり: LuckNoTXM / Legacy + JITコア
 void ConfigureCPU(Bridge* b, bool jit_available) {
   Config::SetBaseOrCurrent(Config::GFX_EFB_SCALE, g_efb_scale.load());
+  Config::SetBaseOrCurrent(Config::GFX_MSAA, g_msaa.load());
+  Config::SetBaseOrCurrent(Config::MAIN_MMU, g_mmu.load() != 0);
   bool txm_fallback = false;
   bool use_jit_core = false;
   if (jit_available) {
@@ -516,8 +519,13 @@ void ninemu_heavy_set_graphics(void* core, int scale, int msaa) {
   int s = scale < 1 ? 1 : (scale > 4 ? 4 : scale);
   g_efb_scale.store(kEfb[s - 1]);
   g_msaa.store(msaa);
-  Config::SetBaseOrCurrent(Config::GFX_EFB_SCALE, g_efb_scale.load());
-  Config::SetBaseOrCurrent(Config::GFX_MSAA, msaa);
+  // 起動前（Config未初期化）にSetBaseOrCurrentするとレイヤー未生成で
+  // nullptr参照になり即クラッシュする (0.11.3実機)。値は保持のみとし、
+  // EnsureInitialized/ConfigureCPUで適用する。
+  if (g_initialized.load()) {
+    Config::SetBaseOrCurrent(Config::GFX_EFB_SCALE, g_efb_scale.load());
+    Config::SetBaseOrCurrent(Config::GFX_MSAA, msaa);
+  }
   NSLog(@"[NinemuDolphin] upscale=%dx efb=%d msaa=%d", s, g_efb_scale.load(), msaa);
 }
 
@@ -528,7 +536,8 @@ void ninemu_heavy_set_extension(void* core, int kind) {
 void ninemu_heavy_set_mmu(void* core, int enabled) {
   (void)core;
   g_mmu.store(enabled);
-  Config::SetBaseOrCurrent(Config::MAIN_MMU, enabled != 0);
+  if (g_initialized.load())
+    Config::SetBaseOrCurrent(Config::MAIN_MMU, enabled != 0);
 }
 void ninemu_heavy_destroy(void* core) {
   auto* b = static_cast<Bridge*>(core);
