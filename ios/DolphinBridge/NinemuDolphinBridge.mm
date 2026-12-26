@@ -142,15 +142,29 @@ void BindTouchscreen(InputConfig* config, int index, int touch_id) {
     NSString* content = [NSString stringWithContentsOfFile:user_ns
                                                   encoding:NSUTF8StringEncoding
                                                      error:nil];
-    if (!content || ![content containsString:@"IR/Hide"]) {
+    if (!content || ![content containsString:@"IR/Hide"]
+        || ![content containsString:@"Extension = Classic"]) {
       NSString* base = content ?: [NSString stringWithContentsOfFile:sys_ns
                                                             encoding:NSUTF8StringEncoding
                                                                error:nil];
       if (base) {
         [fm createDirectoryAtPath:[user_ns stringByDeletingLastPathComponent]
             withIntermediateDirectories:YES attributes:nil error:nil];
-        NSString* patched = [base stringByAppendingString:
-            @"\nIR/Hide = `Button 118`\n"];
+        // Joy-Conペア=クラシックコントローラ固定。Extension行を置換/追加。
+        NSMutableString* m = [base mutableCopy];
+        NSRegularExpression* re = [NSRegularExpression
+            regularExpressionWithPattern:@"(?m)^Extension\\s*=.*$"
+                                 options:0 error:nil];
+        [re replaceMatchesInString:m options:0
+                             range:NSMakeRange(0, m.length)
+                      withTemplate:@"Extension = Classic"];
+        if (![m containsString:@"Extension = Classic"]) {
+            [m appendString:@"\nExtension = Classic\n"];
+        }
+        if (![m containsString:@"IR/Hide"]) {
+            [m appendString:@"\nIR/Hide = `Button 118`\n"];
+        }
+        NSString* patched = m;
         [patched writeToFile:user_ns atomically:YES
                     encoding:NSUTF8StringEncoding error:nil];
       }
@@ -350,21 +364,33 @@ void ninemu_heavy_set_button(void* core, int player, int button, int pressed) {
   int id = TouchId(b, player);
   bool p = pressed != 0;
   if (IsWii(b)) {
+    // Joy-Con = クラシックコントローラ 1対1。リモコン側にも併送し、
+    // クラコン非対応ゲームでもA/B/十字/＋－が効くようにする。
     switch (button) {
-      case 0: sm->SetButtonPressed(id, WIIMOTE_UP, p); break;
-      case 1: sm->SetButtonPressed(id, WIIMOTE_DOWN, p); break;
-      case 2: sm->SetButtonPressed(id, WIIMOTE_LEFT, p); break;
-      case 3: sm->SetButtonPressed(id, WIIMOTE_RIGHT, p); break;
-      case 4: sm->SetButtonPressed(id, WIIMOTE_BUTTON_A, p); break;
-      case 5: sm->SetButtonPressed(id, WIIMOTE_BUTTON_B, p); break;
-      case 6: sm->SetButtonPressed(id, WIIMOTE_BUTTON_1, p); break;
-      case 7: sm->SetButtonPressed(id, WIIMOTE_BUTTON_2, p); break;
-      case 8: sm->SetButtonPressed(id, NUNCHUK_BUTTON_C, p); break;
-      case 9: sm->SetButtonPressed(id, NUNCHUK_BUTTON_Z, p); break;
+      case 0: sm->SetButtonPressed(id, CLASSIC_DPAD_UP, p);
+              sm->SetButtonPressed(id, WIIMOTE_UP, p); break;
+      case 1: sm->SetButtonPressed(id, CLASSIC_DPAD_DOWN, p);
+              sm->SetButtonPressed(id, WIIMOTE_DOWN, p); break;
+      case 2: sm->SetButtonPressed(id, CLASSIC_DPAD_LEFT, p);
+              sm->SetButtonPressed(id, WIIMOTE_LEFT, p); break;
+      case 3: sm->SetButtonPressed(id, CLASSIC_DPAD_RIGHT, p);
+              sm->SetButtonPressed(id, WIIMOTE_RIGHT, p); break;
+      case 4: sm->SetButtonPressed(id, CLASSIC_BUTTON_A, p);
+              sm->SetButtonPressed(id, WIIMOTE_BUTTON_A, p); break;
+      case 5: sm->SetButtonPressed(id, CLASSIC_BUTTON_B, p);
+              sm->SetButtonPressed(id, WIIMOTE_BUTTON_B, p); break;
+      case 6: sm->SetButtonPressed(id, CLASSIC_BUTTON_X, p);
+              sm->SetButtonPressed(id, WIIMOTE_BUTTON_1, p); break;
+      case 7: sm->SetButtonPressed(id, CLASSIC_BUTTON_Y, p);
+              sm->SetButtonPressed(id, WIIMOTE_BUTTON_2, p); break;
+      case 8: sm->SetAxisValue(id, CLASSIC_TRIGGER_L, p ? 1.0f : 0.0f); break;
+      case 9: sm->SetAxisValue(id, CLASSIC_TRIGGER_R, p ? 1.0f : 0.0f); break;
       case 10: sm->SetButtonPressed(id, CLASSIC_BUTTON_ZL, p); break;
       case 11: sm->SetButtonPressed(id, CLASSIC_BUTTON_ZR, p); break;
-      case 12: sm->SetButtonPressed(id, WIIMOTE_BUTTON_PLUS, p); break;
-      case 13: sm->SetButtonPressed(id, WIIMOTE_BUTTON_MINUS, p); break;
+      case 12: sm->SetButtonPressed(id, CLASSIC_BUTTON_PLUS, p);
+               sm->SetButtonPressed(id, WIIMOTE_BUTTON_PLUS, p); break;
+      case 13: sm->SetButtonPressed(id, CLASSIC_BUTTON_MINUS, p);
+               sm->SetButtonPressed(id, WIIMOTE_BUTTON_MINUS, p); break;
       default: break;
     }
   } else {
@@ -409,8 +435,9 @@ void ninemu_heavy_set_stick(void* core, int player, float x, float y) {
   if (!b) return;
   using namespace ciface::iOS;
   if (IsWii(b))
-    SetStickAxes(TouchId(b, player), NUNCHUK_STICK_LEFT, NUNCHUK_STICK_RIGHT,
-                 NUNCHUK_STICK_UP, NUNCHUK_STICK_DOWN, x, y);
+    SetStickAxes(TouchId(b, player), CLASSIC_STICK_LEFT_LEFT,
+                 CLASSIC_STICK_LEFT_RIGHT, CLASSIC_STICK_LEFT_UP,
+                 CLASSIC_STICK_LEFT_DOWN, x, y);
   else
     SetStickAxes(TouchId(b, player), STICK_MAIN_LEFT, STICK_MAIN_RIGHT,
                  STICK_MAIN_UP, STICK_MAIN_DOWN, x, y);
@@ -488,6 +515,10 @@ void ninemu_heavy_set_graphics(void* core, int scale, int msaa) {
   NSLog(@"[NinemuDolphin] upscale=%dx efb=%d msaa=%d", s, g_efb_scale.load(), msaa);
 }
 
+void ninemu_heavy_set_extension(void* core, int kind) {
+  (void)core;
+  g_wii_extension.store(kind);
+}
 void ninemu_heavy_destroy(void* core) {
   auto* b = static_cast<Bridge*>(core);
   if (!b) return;
